@@ -19,7 +19,7 @@ sudo systemctl restart getty@tty1
 
 ## Lights backend (IKEA Trådfri)
 
-`server/puca.py` serves the dashboard on http://127.0.0.1:8321/ and controls the
+`server/puca.py` serves the dashboard on port 80 (http://puca.local/; the service sets `PUCA_PORT=80`, default 8321) and controls the
 Trådfri gateway with `coap-client-gnutls` (package `libcoap3-bin`; the openssl
 build fails the gateway's DTLS handshake). Secrets live outside the repo in
 `~/.config/puca/.env`:
@@ -41,10 +41,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now puca-lights
 ```
 
-The kiosk should open `http://127.0.0.1:8321/` instead of the local file.
+The kiosk should open `http://127.0.0.1/` instead of the local file.
 
 ## Phone / PC app
 
-The backend listens on the whole home network: open `http://<pi-ip>:8321/`.
+The backend listens on the whole home network: open `http://puca.local/`.
 On iPhone, Safari → Share → Add to Home Screen gives a full-screen Puca app.
 Set `PUCA_BIND=127.0.0.1` in the service to restrict it to the Pi.
