@@ -42,3 +42,9 @@ sudo systemctl enable --now puca-lights
 ```
 
 The kiosk should open `http://127.0.0.1:8321/` instead of the local file.
+
+## Phone / PC app
+
+The backend listens on the whole home network: open `http://<pi-ip>:8321/`.
+On iPhone, Safari → Share → Add to Home Screen gives a full-screen Puca app.
+Set `PUCA_BIND=127.0.0.1` in the service to restrict it to the Pi.

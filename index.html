@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Puca</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="icon" href="/icons/icon-192.png">
+<meta name="theme-color" content="#141416">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Puca">
 <style>
 :root{--bg:#141416;--surface:#1E1E22;--line:#3A3A40;--text:#EDEBE4;--muted:#A9A7A0;--soft:#CFCDC6;--accent:#E4E44A;--warm:#2C2A1A;--warm-text:#F4F1D0;--heat:#E8893A}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -105,6 +113,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .devices span{font-size:14px;color:var(--muted);font-weight:500;margin-right:4px}
 .device{height:52px;padding:0 18px;border-radius:26px;border:2px solid var(--surface);background:var(--surface);color:var(--soft);font-weight:600;font-size:15px}
 .device[aria-pressed=true]{background:var(--warm);color:var(--warm-text);border-color:var(--accent)}
+/* phones (portrait): nav becomes a bottom tab bar, views stack */
+@media (max-width:640px){
+  .app{flex-direction:column-reverse;height:100dvh}
+  nav{width:auto;flex-direction:row;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:8px}
+  .logo{display:none}
+  .nav-btn{flex:1;width:auto;height:60px;max-height:none;border-radius:14px;flex-direction:row;gap:8px}
+  .nav-btn svg{width:24px;height:24px}
+  main{padding:calc(12px + env(safe-area-inset-top)) 14px 10px;min-height:0}
+  h1{font-size:24px}
+  .clock{display:none}
+  .pill{height:44px;padding:0 16px}
+  .ctrl{gap:12px;padding:8px 14px 12px}
+  .room .top{padding:12px 14px 0}
+  .devs{padding:0 14px 8px}
+  .dev{flex-wrap:wrap;height:auto;padding:10px 0;gap:8px 12px}
+  .dev .dn{width:auto;flex:1}
+  .dev .ds{width:auto}
+  .dev input{order:5;flex-basis:100%}
+  .heat{flex-direction:column;overflow-y:auto}
+  .temp{font-size:52px;min-width:110px}
+  .player{flex-direction:column;align-items:stretch;overflow-y:auto}
+  .art{width:120px;height:120px;align-self:center}
+  .devices{overflow-x:auto}
+}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
