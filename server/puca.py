@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Puca local backend: serves the dashboard and talks to the IKEA Trådfri gateway.
+
+Uses coap-client-gnutls (Debian package libcoap3-bin); the openssl build fails the
+gateway's DTLS handshake. Secrets come from ~/.config/puca/.env:
+  TRADFRI_HOST, TRADFRI_ID, TRADFRI_PSK
+"""
+import json
+import os
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_FILE = os.path.expanduser(os.environ.get("PUCA_ENV", "~/.config/puca/.env"))
+PORT = int(os.environ.get("PUCA_PORT", "8321"))
+COAP = os.environ.get("PUCA_COAP", "coap-client-gnutls")
+POLL = 15          # seconds between full light refreshes
+GROUP_POLL = 300   # seconds between group (room) list refreshes
+
+
+def load_env(path):
+    env = {}
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip('"').strip("'")
+    return env
+
+
+ENV = load_env(ENV_FILE)
+coap_lock = threading.Lock()  # the gateway dislikes parallel DTLS sessions
+
+
+def coap(method, path, payload=None):
+    url = "coaps://%s:5684/%s" % (ENV["TRADFRI_HOST"], path)
+    cmd = [COAP, "-B", "5", "-m", method, "-u", ENV["TRADFRI_ID"], "-k", ENV["TRADFRI_PSK"]]
+    if payload is not None:
+        cmd += ["-e", json.dumps(payload, separators=(",", ":"))]
+    cmd.append(url)
+    with coap_lock:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout
+    lines = [l for l in out.strip().splitlines() if l.strip()]
+    if method == "get":
+        if not lines:
+            raise IOError("no response for " + path)
+        return json.loads(lines[-1])
+    return None
+
+
+def pct(bri):
+    return max(1, round(bri / 254 * 100)) if bri else 0
+
+
+class Store:
+    def __init__(self):
+        self.lights = {}   # id -> dict
+        self.groups = {}   # id -> dict
+        self.all_group = None
+        self.updated = 0
+        self.error = None
+        self.groups_at = 0
+        self.lock = threading.Lock()
+
+    def refresh(self):
+        ids = coap("get", "15001")
+        lights = {}
+        for i in ids:
+            d = coap("get", "15001/%d" % i)
+            if "3311" in d:
+                kind, st = "bulb", d["3311"][0]
+            elif "3312" in d:
+                kind, st = "outlet", d["3312"][0]
+            else:
+                continue  # remotes, sensors, blinds
+            lights[i] = {
+                "id": i, "name": d.get("9001", "").strip(), "kind": kind,
+                "on": bool(st.get("5850")), "level": pct(st.get("5851", 0)),
+                "reachable": bool(d.get("9019")),
+            }
+        if time.time() - self.groups_at > GROUP_POLL or not self.groups:
+            groups, all_group = {}, None
+            for g in coap("get", "15004"):
+                d = coap("get", "15004/%d" % g)
+                members = d.get("9018", {}).get("15002", {}).get("9003", [])
+                if d.get("9001") == "SuperGroup":
+                    all_group = g
+                    continue
+                groups[g] = {"id": g, "name": d.get("9001", "").strip(), "members": members}
+            self.groups_at = time.time()
+        else:
+            groups, all_group = self.groups, self.all_group
+        with self.lock:
+            self.lights, self.groups, self.all_group = lights, groups, all_group
+            self.updated, self.error = time.time(), None
+
+    def snapshot(self):
+        with self.lock:
+            rooms, grouped = [], set()
+            for g in sorted(self.groups.values(), key=lambda g: g["name"].lower()):
+                ms = [self.lights[m] for m in g["members"] if m in self.lights]
+                grouped.update(m["id"] for m in ms)
+                rooms.append(room("group", g["id"], g["name"], ms))
+            for l in sorted(self.lights.values(), key=lambda l: l["name"].lower()):
+                if l["id"] not in grouped:
+                    rooms.append(room("light", l["id"], l["name"], [l]))
+            return {"rooms": rooms, "updated": self.updated, "error": self.error}
+
+    def apply(self, kind, ident, on=None, level=None):
+        with self.lock:
+            targets = [self.lights[m] for m in self.groups[ident]["members"] if m in self.lights] \
+                if kind == "group" else [self.lights[ident]]
+            for l in targets:
+                if not l["reachable"]:
+                    continue
+                if on is not None:
+                    l["on"] = on
+                if level is not None and l["kind"] == "bulb":
+                    l["level"], l["on"] = level, True
+
+
+def room(kind, ident, name, members):
+    live = [m for m in members if m["reachable"]]
+    lit = [m for m in live if m["on"]]
+    dim = [m["level"] for m in lit if m["kind"] == "bulb"]
+    return {
+        "kind": kind, "id": ident, "name": name[:1].upper() + name[1:],
+        "on": bool(lit), "level": round(sum(dim) / len(dim)) if dim else (100 if lit else 0),
+        "lit": len(lit), "total": len(members), "offline": len(members) - len(live),
+    }
+
+
+store = Store()
+
+
+def poller():
+    while True:
+        try:
+            store.refresh()
+        except Exception as e:  # keep serving the last good state
+            store.error = str(e)
+        time.sleep(POLL)
+
+
+def set_light(kind, ident, on=None, level=None):
+    st = {"5712": 5}  # 0.5 s fade
+    if on is not None:
+        st["5850"] = 1 if on else 0
+    if level is not None:
+        st["5850"] = 1
+        st["5851"] = max(1, min(254, round(level * 254 / 100)))
+    if kind == "group":
+        coap("put", "15004/%d" % ident, st)
+    else:
+        l = store.lights[ident]
+        if l["kind"] == "outlet":
+            st = {"5850": 1 if (on or level) else 0}
+        coap("put", "15001/%d" % ident, {"3311" if l["kind"] == "bulb" else "3312": [st]})
+    store.apply(kind, ident, on, level)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            with open(os.path.join(ROOT, "index.html"), "rb") as f:
+                return self.send(200, f.read(), "text/html; charset=utf-8")
+        if self.path == "/api/lights":
+            return self.send(200, store.snapshot())
+        self.send(404, {"error": "not found"})
+
+    def do_POST(self):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if self.path == "/api/set":
+                kind, ident = body["kind"], int(body["id"])
+                if kind not in ("group", "light"):
+                    raise ValueError("bad kind")
+                on = body.get("on")
+                level = body.get("level")
+                set_light(kind, ident, None if on is None else bool(on),
+                          None if level is None else int(level))
+            elif self.path == "/api/all-off":
+                if store.all_group is not None:
+                    coap("put", "15004/%d" % store.all_group, {"5850": 0})
+                for l in list(store.lights.values()):
+                    store.apply("light", l["id"], on=False)
+            else:
+                return self.send(404, {"error": "not found"})
+            self.send(200, store.snapshot())
+        except Exception as e:
+            self.send(500, {"error": str(e)})
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    threading.Thread(target=poller, daemon=True).start()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

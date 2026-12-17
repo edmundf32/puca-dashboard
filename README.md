@@ -16,3 +16,29 @@ sudo systemctl restart getty@tty1
 ```sh
 ~/kiosk/update.sh
 ```
+
+## Lights backend (IKEA Trådfri)
+
+`server/puca.py` serves the dashboard on http://127.0.0.1:8321/ and controls the
+Trådfri gateway with `coap-client-gnutls` (package `libcoap3-bin`; the openssl
+build fails the gateway's DTLS handshake). Secrets live outside the repo in
+`~/.config/puca/.env`:
+
+```
+TRADFRI_HOST=192.168.4.26
+TRADFRI_ID=<identity>
+TRADFRI_PSK=<key from pairing>
+```
+
+Rooms on the Lights screen are the gateway's groups (from the IKEA app), plus
+any light that isn't in a group.
+
+Install the service:
+
+```sh
+sudo cp ~/kiosk/server/puca-lights.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now puca-lights
+```
+
+The kiosk should open `http://127.0.0.1:8321/` instead of the local file.

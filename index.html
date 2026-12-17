@@ -159,17 +159,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
   </main>
 </div>
 <script>
-/* ---- Data: placeholders until the real lights / heating / Spotify are wired in ---- */
+/* ---- Data: lights come from the local Puca backend (server/puca.py); heating and music are still placeholders ---- */
 const state = {
   view: 'lights',
-  rooms: [
-    { name: 'Living room', on: true, level: 70 },
-    { name: 'Kitchen', on: true, level: 100 },
-    { name: 'Bedroom', on: false, level: 40 },
-    { name: 'Office', on: true, level: 85 },
-    { name: 'Hallway', on: false, level: 50 },
-    { name: 'Landing', on: true, level: 30 }
-  ],
+  rooms: [], lightsError: null, holdUntil: 0,
   heating: {
     target: 21, indoor: 19.4, mode: 'schedule', boostUntil: 0,
     schedule: [ { from: '06:30', to: '08:30', temp: 21 }, { from: '17:00', to: '22:30', temp: 21 } ],
@@ -198,7 +191,7 @@ document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click',
 
 function renderSub() {
   let t = '';
-  if (state.view === 'lights') t = state.rooms.filter((r) => r.on).length + ' of ' + state.rooms.length + ' on';
+  if (state.view === 'lights') t = state.lightsError ? 'Can\'t reach the lights' : (state.rooms.length ? state.rooms.filter((r) => r.on).length + ' of ' + state.rooms.length + ' on' : 'Loading lights…');
   if (state.view === 'heating') {
     const h = state.heating;
     if (h.mode === 'off') t = 'Heating off';
@@ -215,26 +208,67 @@ function renderSub() {
 }
 
 /* ---- Lights ---- */
+const API = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8321';
+function roomState(r) {
+  if (r.offline === r.total) return 'Offline';
+  let t = r.on ? 'On · ' + r.level + '%' : 'Off';
+  if (r.offline) t += ' · ' + r.offline + ' offline';
+  return t;
+}
+function applyLights(data) {
+  if (!data || !data.rooms) return;
+  state.rooms = data.rooms;
+  state.lightsError = data.rooms.length ? null : data.error;
+  renderRooms();
+}
+let lightsSeq = 0;
+async function lightsApi(path, body) {
+  const my = ++lightsSeq;
+  state.holdUntil = Date.now() + 4000;
+  try {
+    const res = await fetch(API + path, { method: 'POST', body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    if (my === lightsSeq) { applyLights(data); state.holdUntil = Date.now() + 1000; }
+  } catch (e) { state.lightsError = String(e); renderSub(); }
+}
+async function pollLights() {
+  if (Date.now() < state.holdUntil) return;
+  try {
+    const res = await fetch(API + '/api/lights');
+    const data = await res.json();
+    if (Date.now() >= state.holdUntil) applyLights(data);
+  } catch (e) { state.lightsError = String(e); renderSub(); }
+}
 function renderRooms() {
   const wrap = $('rooms');
   wrap.innerHTML = '';
   state.rooms.forEach((r) => {
     const el = document.createElement('div');
+    const dead = r.offline === r.total;
     el.className = 'room' + (r.on ? ' on' : '');
+    if (dead) el.style.opacity = '.45';
     el.innerHTML = '<button class="tap" aria-pressed="' + r.on + '"><span style="flex:1"><span class="name"></span><span class="state"></span></span><span class="switch"><i></i></span></button><input type="range" min="1" max="100">';
     el.querySelector('.name').textContent = r.name;
-    el.querySelector('.state').textContent = r.on ? 'On · ' + r.level + '%' : 'Off';
+    el.querySelector('.state').textContent = roomState(r);
     const slider = el.querySelector('input');
-    slider.value = r.level;
+    slider.value = r.level || 50;
+    slider.disabled = dead;
     slider.setAttribute('aria-label', r.name + ' brightness');
-    el.querySelector('.tap').addEventListener('click', () => { r.on = !r.on; renderRooms(); });
-    slider.addEventListener('input', () => { r.level = Number(slider.value); r.on = true; el.className = 'room on'; el.querySelector('.state').textContent = 'On · ' + r.level + '%'; renderSub(); });
-    slider.addEventListener('change', renderRooms);
+    el.querySelector('.tap').addEventListener('click', () => {
+      if (dead) return;
+      r.on = !r.on; if (r.on && !r.level) r.level = 100; r.lit = r.on ? r.total - r.offline : 0; renderRooms();
+      lightsApi('/api/set', { kind: r.kind, id: r.id, on: r.on });
+    });
+    slider.addEventListener('input', () => { state.holdUntil = Date.now() + 4000; r.level = Number(slider.value); r.on = true; el.className = 'room on'; el.querySelector('.state').textContent = roomState(r); renderSub(); });
+    slider.addEventListener('change', () => { r.lit = r.total - r.offline; renderRooms(); lightsApi('/api/set', { kind: r.kind, id: r.id, level: r.level }); });
     wrap.appendChild(el);
   });
   renderSub();
 }
-$('allOff').addEventListener('click', () => { state.rooms.forEach((r) => (r.on = false)); renderRooms(); });
+$('allOff').addEventListener('click', () => { state.rooms.forEach((r) => { r.on = false; r.lit = 0; }); renderRooms(); lightsApi('/api/all-off', {}); });
+pollLights();
+setInterval(() => { if (state.view === 'lights') pollLights(); }, 5000);
 
 /* ---- Heating ---- */
 function renderHeat() {
