@@ -1,0 +1,13 @@
+[Unit]
+Description=Puca dashboard backend (Tradfri lights)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=knockaphuca
+ExecStart=/usr/bin/python3 /home/knockaphuca/kiosk/server/puca.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
