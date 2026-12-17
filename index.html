@@ -137,6 +137,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
   .art{width:120px;height:120px;align-self:center}
   .devices{overflow-x:auto}
 }
+/* screensaver (kiosk only) */
+.saver{position:fixed;inset:0;z-index:50;background:#000;display:none;cursor:none}
+.saver.on{display:block}
+.saver .box{position:absolute;display:flex;flex-direction:column;align-items:center;gap:10px;transform:translate(-50%,-50%);transition:left 2s,top 2s}
+.saver img{width:110px;background:#F2EFE6;border-radius:16px;padding:8px 6px;opacity:.55}
+.saver .t{font-size:120px;font-weight:600;letter-spacing:-.03em;color:#CFCDC6;font-variant-numeric:tabular-nums;line-height:1}
+.saver .d{font-size:22px;color:#8A8880}
+.saver .l{font-size:16px;color:#6E6C66}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
@@ -209,6 +217,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
     </section>
   </main>
 </div>
+<div class="saver" id="saver" aria-hidden="true"><div class="box" id="saverBox"><img alt="" id="saverLogo"><span class="t" id="saverTime"></span><span class="d" id="saverDate"></span><span class="l" id="saverLights"></span></div></div>
 <script>
 /* ---- Data: lights come from the local Puca backend (server/puca.py); heating and music are still placeholders ---- */
 const state = {
@@ -477,6 +486,36 @@ function tick() {
   if (state.heating.mode === 'boost' && Date.now() > state.heating.boostUntil) { state.heating.mode = 'schedule'; renderHeat(); }
   if (n.getSeconds() === 0) { renderSub(); $('nowmark').style.left = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100) + '%'; }
 }
+/* ---- Screensaver: kiosk only (page opened as 127.0.0.1/localhost), or ?saver=<minutes> ---- */
+(function () {
+  const q = new URLSearchParams(location.search);
+  const kiosk = ['127.0.0.1', 'localhost'].includes(location.hostname);
+  const mins = Number(q.get('saver')) || (kiosk ? 5 : 0);
+  if (!mins) return;
+  const saver = $('saver');
+  $('saverLogo').src = document.querySelector('.logo img').src;
+  let last = Date.now();
+  const wake = () => { last = Date.now(); };
+  ['pointerdown', 'keydown', 'touchstart'].forEach((e) => document.addEventListener(e, wake, { passive: true, capture: true }));
+  /* the tap that wakes it is swallowed so it doesn't press whatever is underneath */
+  saver.addEventListener('click', (e) => { e.stopPropagation(); saver.classList.remove('on'); last = Date.now(); });
+  function paint() {
+    const n = new Date();
+    $('saverTime').textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+    $('saverDate').textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const on = state.rooms.filter((r) => r.on).length;
+    $('saverLights').textContent = state.rooms.length ? (on ? on + ' of ' + state.rooms.length + ' rooms lit' : 'All lights off') : '';
+  }
+  function drift() { /* move a little every minute to avoid burn-in */
+    const b = $('saverBox');
+    b.style.left = (35 + Math.random() * 30) + '%';
+    b.style.top = (38 + Math.random() * 24) + '%';
+  }
+  setInterval(() => {
+    if (!saver.classList.contains('on') && Date.now() - last > mins * 60000) { show('lights'); drift(); paint(); saver.classList.add('on'); }
+    if (saver.classList.contains('on')) { paint(); if (new Date().getSeconds() === 0) drift(); }
+  }, 1000);
+})();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 renderRooms(); renderHeat(); renderMusic(); show('lights'); tick();
 setInterval(tick, 1000);
