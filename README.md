@@ -14,5 +14,5 @@ sudo systemctl restart getty@tty1
 ## Update
 
 ```sh
-git -C ~/kiosk pull && sudo systemctl restart getty@tty1
+~/kiosk/update.sh
 ```
