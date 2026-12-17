@@ -80,6 +80,7 @@ class Store:
                 "id": i, "name": d.get("9001", "").strip(), "kind": kind,
                 "on": bool(st.get("5850")), "level": pct(st.get("5851", 0)),
                 "reachable": bool(d.get("9019")),
+                "tunable": "5706" in st, "hex": st.get("5706"),
             }
         if time.time() - self.groups_at > GROUP_POLL or not self.groups:
             groups, all_group = {}, None
@@ -109,7 +110,7 @@ class Store:
                     rooms.append(room("light", l["id"], l["name"], [l]))
             return {"rooms": rooms, "updated": self.updated, "error": self.error}
 
-    def apply(self, kind, ident, on=None, level=None):
+    def apply(self, kind, ident, on=None, level=None, hex=None):
         with self.lock:
             targets = [self.lights[m] for m in self.groups[ident]["members"] if m in self.lights] \
                 if kind == "group" else [self.lights[ident]]
@@ -120,16 +121,22 @@ class Store:
                     l["on"] = on
                 if level is not None and l["kind"] == "bulb":
                     l["level"], l["on"] = level, True
+                if hex is not None and l["tunable"]:
+                    l["hex"] = hex
 
 
 def room(kind, ident, name, members):
     live = [m for m in members if m["reachable"]]
     lit = [m for m in live if m["on"]]
     dim = [m["level"] for m in lit if m["kind"] == "bulb"]
+    tones = [m["hex"] for m in (lit or live) if m["tunable"] and m["hex"]]
     return {
         "kind": kind, "id": ident, "name": name[:1].upper() + name[1:],
         "on": bool(lit), "level": round(sum(dim) / len(dim)) if dim else (100 if lit else 0),
         "lit": len(lit), "total": len(members), "offline": len(members) - len(live),
+        "tunable": any(m["tunable"] for m in members), "hex": tones[0] if tones else None,
+        "lights": [dict(m, name=m["name"][:1].upper() + m["name"][1:])
+                   for m in sorted(members, key=lambda m: m["name"].lower())],
     }
 
 
@@ -145,13 +152,20 @@ def poller():
         time.sleep(POLL)
 
 
-def set_light(kind, ident, on=None, level=None):
+HEXES = {"f5faf6", "f1e0b5", "efd275"}  # cool, neutral, warm (Trådfri presets)
+
+
+def set_light(kind, ident, on=None, level=None, hex=None):
     st = {"5712": 5}  # 0.5 s fade
     if on is not None:
         st["5850"] = 1 if on else 0
     if level is not None:
         st["5850"] = 1
         st["5851"] = max(1, min(254, round(level * 254 / 100)))
+    if hex is not None:
+        if hex not in HEXES:
+            raise ValueError("bad colour")
+        st["5706"] = hex
     if kind == "group":
         coap("put", "15004/%d" % ident, st)
     else:
@@ -159,7 +173,7 @@ def set_light(kind, ident, on=None, level=None):
         if l["kind"] == "outlet":
             st = {"5850": 1 if (on or level) else 0}
         coap("put", "15001/%d" % ident, {"3311" if l["kind"] == "bulb" else "3312": [st]})
-    store.apply(kind, ident, on, level)
+    store.apply(kind, ident, on, level, hex)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -190,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
                 on = body.get("on")
                 level = body.get("level")
                 set_light(kind, ident, None if on is None else bool(on),
-                          None if level is None else int(level))
+                          None if level is None else int(level), body.get("hex"))
             elif self.path == "/api/all-off":
                 if store.all_group is not None:
                     coap("put", "15004/%d" % store.all_group, {"5850": 0})
