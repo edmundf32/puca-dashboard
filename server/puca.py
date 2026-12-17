@@ -197,7 +197,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        path = "/index.html" if self.path == "/" else self.path.split("?")[0]
+        path = self.path.split("?")[0]
+        path = "/index.html" if path == "/" else path
         if path in STATIC:
             with open(os.path.join(ROOT, path.lstrip("/")), "rb") as f:
                 return self.send(200, f.read(), STATIC[path])
