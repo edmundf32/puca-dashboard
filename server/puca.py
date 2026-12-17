@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_FILE = os.path.expanduser(os.environ.get("PUCA_ENV", "~/.config/puca/.env"))
 PORT = int(os.environ.get("PUCA_PORT", "8321"))
+BIND = os.environ.get("PUCA_BIND", "0.0.0.0")  # whole home network; 127.0.0.1 for Pi only
 COAP = os.environ.get("PUCA_COAP", "coap-client-gnutls")
 POLL = 15          # seconds between full light refreshes
 GROUP_POLL = 300   # seconds between group (room) list refreshes
@@ -176,6 +177,15 @@ def set_light(kind, ident, on=None, level=None, hex=None):
     store.apply(kind, ident, on, level, hex)
 
 
+STATIC = {
+    "/index.html": "text/html; charset=utf-8",
+    "/manifest.webmanifest": "application/manifest+json",
+    "/icons/icon-180.png": "image/png",
+    "/icons/icon-192.png": "image/png",
+    "/icons/icon-512.png": "image/png",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -187,9 +197,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            with open(os.path.join(ROOT, "index.html"), "rb") as f:
-                return self.send(200, f.read(), "text/html; charset=utf-8")
+        path = "/index.html" if self.path == "/" else self.path.split("?")[0]
+        if path in STATIC:
+            with open(os.path.join(ROOT, path.lstrip("/")), "rb") as f:
+                return self.send(200, f.read(), STATIC[path])
         if self.path == "/api/lights":
             return self.send(200, store.snapshot())
         self.send(404, {"error": "not found"})
@@ -222,4 +233,4 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=poller, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()
