@@ -31,16 +31,35 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:32px;background
 input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--line)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--text);margin-top:-10px}
 /* lights */
-.rooms{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:12px}
-.room{border-radius:18px;background:var(--surface);color:var(--muted);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.rooms{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px;scrollbar-width:none}
+.rooms::-webkit-scrollbar{display:none}
+.room{flex-shrink:0;border-radius:18px;background:var(--surface);color:var(--muted)}
 .room.on{background:var(--warm);color:var(--warm-text)}
-.room .tap{display:flex;align-items:flex-start;gap:10px;flex:1;text-align:left}
-.room .name{display:block;font-size:17px;font-weight:600}
-.room .state{display:block;font-size:14px;margin-top:3px;opacity:.8}
-.switch{width:48px;height:28px;border-radius:14px;background:var(--line);display:flex;align-items:center;padding:0 3px;flex-shrink:0}
-.switch i{width:22px;height:22px;border-radius:50%;background:#8A8880}
-.room.on .switch{background:var(--accent);justify-content:flex-end}
-.room.on .switch i{background:var(--bg)}
+.room.dead{opacity:.45}
+.room .top{display:flex;align-items:baseline;gap:12px;padding:12px 18px 0}
+.room .name{flex:1;min-width:0;font-size:19px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room.on .name{color:var(--warm-text)}
+.room .state{font-size:14px;opacity:.85;white-space:nowrap}
+.ctrl{display:flex;align-items:center;gap:16px;padding:8px 18px 12px}
+.pw{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pw svg{width:24px;height:24px}
+.pw[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.pw:active,.sw:active{transform:scale(.94)}
+.ctrl input{flex:1}
+.sw{width:46px;height:46px;border-radius:50%;border:3px solid var(--line);flex-shrink:0}
+.sw.none{visibility:hidden}
+.more{width:100%;display:flex;align-items:center;gap:10px;padding:0 18px;height:46px;border-top:1px solid rgba(255,255,255,.08);font-size:15px;font-weight:500;color:inherit;opacity:.85;text-align:left}
+.more svg{width:16px;height:16px;transition:transform .15s}
+.more[aria-expanded=true] svg{transform:rotate(180deg)}
+.devs{padding:0 18px 8px}
+.dev{display:flex;align-items:center;gap:14px;height:60px;border-top:1px solid rgba(255,255,255,.06)}
+.dev .pw{width:44px;height:44px}
+.dev .pw svg{width:20px;height:20px}
+.dev .dn{width:190px;flex-shrink:0;font-size:15px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev .ds{width:86px;flex-shrink:0;text-align:right;font-size:13px;opacity:.8}
+.dev input{flex:1}
+.dev.dead{opacity:.4}
+.dev .sw{width:38px;height:38px}
 /* heating */
 .heat{flex:1;display:flex;gap:14px;min-width:0}
 .target{flex:1.3;border-radius:18px;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px}
@@ -209,9 +228,15 @@ function renderSub() {
 
 /* ---- Lights ---- */
 const API = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:8321';
+const POWER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 8h14l-7 9z"/></svg>';
+/* Trådfri white presets, cool → warm; tapping the swatch cycles through them */
+const TONES = [{ hex: 'f5faf6', css: '#E9F0F4', name: 'Cool' }, { hex: 'f1e0b5', css: '#F1E0B5', name: 'Neutral' }, { hex: 'efd275', css: '#EFC864', name: 'Warm' }];
+const toneOf = (hex) => TONES.find((t) => t.hex === hex);
+const openRooms = new Set();
 function roomState(r) {
   if (r.offline === r.total) return 'Offline';
-  let t = r.on ? 'On · ' + r.level + '%' : 'Off';
+  let t = r.on ? r.level + '%' : 'Off';
   if (r.offline) t += ' · ' + r.offline + ' offline';
   return t;
 }
@@ -240,33 +265,113 @@ async function pollLights() {
     if (Date.now() >= state.holdUntil) applyLights(data);
   } catch (e) { state.lightsError = String(e); renderSub(); }
 }
+function nextHex(hex) { const i = TONES.findIndex((t) => t.hex === hex); return TONES[(i + 1) % TONES.length].hex; }
+/* One power / slider / swatch control set, used for rooms and single lights */
+function controls(wrap, target, kind, id, opts) {
+  const dead = opts.dead;
+  const pw = document.createElement('button');
+  pw.className = 'pw'; pw.innerHTML = POWER;
+  pw.setAttribute('aria-pressed', !!target.on);
+  pw.setAttribute('aria-label', opts.label + ' power');
+  pw.disabled = dead;
+  pw.addEventListener('click', () => {
+    target.on = !target.on;
+    if (target.on && !target.level) target.level = 100;
+    opts.onLocal && opts.onLocal({ on: target.on });
+    renderRooms();
+    lightsApi('/api/set', { kind, id, on: target.on });
+  });
+  wrap.appendChild(pw);
+  if (opts.dimmable) {
+    const sl = document.createElement('input');
+    sl.type = 'range'; sl.min = 1; sl.max = 100; sl.value = target.level || 50;
+    sl.disabled = dead;
+    sl.setAttribute('aria-label', opts.label + ' brightness');
+    sl.addEventListener('input', () => { state.holdUntil = Date.now() + 4000; target.level = Number(sl.value); target.on = true; opts.onDrag && opts.onDrag(); });
+    sl.addEventListener('change', () => { opts.onLocal && opts.onLocal({ level: target.level }); renderRooms(); lightsApi('/api/set', { kind, id, level: target.level }); });
+    wrap.appendChild(sl);
+  } else {
+    const gap = document.createElement('span'); gap.style.flex = '1'; wrap.appendChild(gap);
+  }
+  const sw = document.createElement('button');
+  const tone = toneOf(target.hex);
+  sw.className = 'sw' + (opts.tunable ? '' : ' none');
+  sw.style.background = tone ? tone.css : (target.hex ? '#' + target.hex : '#D9D4C4');
+  sw.setAttribute('aria-label', opts.label + ' colour: ' + (tone ? tone.name : 'mixed'));
+  sw.disabled = dead || !opts.tunable;
+  sw.addEventListener('click', () => {
+    const hex = nextHex(target.hex);
+    target.hex = hex;
+    opts.onLocal && opts.onLocal({ hex });
+    renderRooms();
+    lightsApi('/api/set', { kind, id, hex });
+  });
+  wrap.appendChild(sw);
+}
 function renderRooms() {
   const wrap = $('rooms');
+  const scroll = wrap.scrollTop;
   wrap.innerHTML = '';
   state.rooms.forEach((r) => {
-    const el = document.createElement('div');
+    const key = r.kind + ':' + r.id;
     const dead = r.offline === r.total;
-    el.className = 'room' + (r.on ? ' on' : '');
-    if (dead) el.style.opacity = '.45';
-    el.innerHTML = '<button class="tap" aria-pressed="' + r.on + '"><span style="flex:1"><span class="name"></span><span class="state"></span></span><span class="switch"><i></i></span></button><input type="range" min="1" max="100">';
+    const el = document.createElement('div');
+    el.className = 'room' + (r.on ? ' on' : '') + (dead ? ' dead' : '');
+    el.innerHTML = '<div class="top"><span class="name"></span><span class="state"></span></div><div class="ctrl"></div>';
     el.querySelector('.name').textContent = r.name;
-    el.querySelector('.state').textContent = roomState(r);
-    const slider = el.querySelector('input');
-    slider.value = r.level || 50;
-    slider.disabled = dead;
-    slider.setAttribute('aria-label', r.name + ' brightness');
-    el.querySelector('.tap').addEventListener('click', () => {
-      if (dead) return;
-      r.on = !r.on; if (r.on && !r.level) r.level = 100; r.lit = r.on ? r.total - r.offline : 0; renderRooms();
-      lightsApi('/api/set', { kind: r.kind, id: r.id, on: r.on });
+    const st = el.querySelector('.state');
+    st.textContent = roomState(r);
+    const live = r.lights.filter((l) => l.reachable);
+    controls(el.querySelector('.ctrl'), r, r.kind, r.id, {
+      label: r.name, dead, tunable: r.tunable, dimmable: r.lights.some((l) => l.kind === 'bulb'),
+      onDrag: () => { el.className = 'room on'; st.textContent = roomState(r); renderSub(); },
+      onLocal: (ch) => live.forEach((l) => {
+        if (ch.on !== undefined) l.on = ch.on;
+        if (ch.level !== undefined && l.kind === 'bulb') { l.level = ch.level; l.on = true; }
+        if (ch.hex !== undefined && l.tunable) l.hex = ch.hex;
+      })
     });
-    slider.addEventListener('input', () => { state.holdUntil = Date.now() + 4000; r.level = Number(slider.value); r.on = true; el.className = 'room on'; el.querySelector('.state').textContent = roomState(r); renderSub(); });
-    slider.addEventListener('change', () => { r.lit = r.total - r.offline; renderRooms(); lightsApi('/api/set', { kind: r.kind, id: r.id, level: r.level }); });
+    if (r.kind === 'group') {
+      const open = openRooms.has(key);
+      const more = document.createElement('button');
+      more.className = 'more';
+      more.setAttribute('aria-expanded', open);
+      more.innerHTML = CHEV + '<span></span>';
+      more.lastChild.textContent = r.total + (r.total === 1 ? ' device' : ' devices');
+      more.addEventListener('click', () => { if (open) openRooms.delete(key); else openRooms.add(key); renderRooms(); });
+      el.appendChild(more);
+      if (open) {
+        const devs = document.createElement('div');
+        devs.className = 'devs';
+        r.lights.forEach((l) => {
+          const row = document.createElement('div');
+          row.className = 'dev' + (l.reachable ? '' : ' dead');
+          const ds = document.createElement('span');
+          ds.className = 'ds';
+          ds.textContent = !l.reachable ? 'Offline' : (l.on ? (l.kind === 'bulb' ? l.level + '%' : 'On') : 'Off');
+          controls(row, l, 'light', l.id, {
+            label: l.name, dead: !l.reachable, tunable: l.tunable, dimmable: l.kind === 'bulb',
+            onDrag: () => { ds.textContent = l.level + '%'; },
+            onLocal: () => { const lit = r.lights.filter((x) => x.reachable && x.on); r.on = lit.length > 0; }
+          });
+          const dn = document.createElement('span');
+          dn.className = 'dn'; dn.textContent = l.name;
+          row.insertBefore(dn, row.children[1]);
+          row.insertBefore(ds, row.lastChild);
+          devs.appendChild(row);
+        });
+        el.appendChild(devs);
+      }
+    }
     wrap.appendChild(el);
   });
+  wrap.scrollTop = scroll;
   renderSub();
 }
-$('allOff').addEventListener('click', () => { state.rooms.forEach((r) => { r.on = false; r.lit = 0; }); renderRooms(); lightsApi('/api/all-off', {}); });
+$('allOff').addEventListener('click', () => {
+  state.rooms.forEach((r) => { r.on = false; r.lights.forEach((l) => { if (l.reachable) l.on = false; }); });
+  renderRooms(); lightsApi('/api/all-off', {});
+});
 pollLights();
 setInterval(() => { if (state.view === 'lights') pollLights(); }, 5000);
 
