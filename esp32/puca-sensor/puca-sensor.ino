@@ -1,6 +1,7 @@
-// Puca room sensor: ESP32 + DHT22 (or DHT11) -> POST to the Puca Pi every 30 s.
+// Puca room sensor: ESP32-C3 (e.g. C3 Super Mini) + DHT22 (or DHT11) -> POST to the Puca Pi every 30 s.
 // Libraries (Arduino IDE > Library Manager): "DHT sensor library" by Adafruit
 // (say yes to installing "Adafruit Unified Sensor" with it).
+// Board: "ESP32C3 Dev Module", Tools > USB CDC On Boot: Enabled (for Serial Monitor).
 // Copy secrets.h.example to secrets.h and fill in your Wi-Fi.
 
 #include <WiFi.h>
@@ -8,7 +9,7 @@
 #include <DHT.h>
 #include "secrets.h"
 
-#define DHT_PIN   4          // data pin -> GPIO 4 (labelled D4 / G4)
+#define DHT_PIN   4          // data pin -> GPIO 4 (pin labelled 4); avoid 2, 8, 9 (boot pins)
 #define DHT_TYPE  DHT22      // change to DHT11 for the blue one
 #define ROOM      "Indoors"  // name shown on the dashboard
 #define PUCA_URL  "http://192.168.4.34/api/climate"
@@ -20,6 +21,7 @@ void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // C3 Super Mini boards often won't connect at full power
   Serial.print("Wi-Fi");
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
   Serial.println(WiFi.status() == WL_CONNECTED ? " ok " + WiFi.localIP().toString() : " failed");

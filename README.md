@@ -49,9 +49,10 @@ The backend listens on the whole home network: open `http://puca.local/`.
 On iPhone, Safari → Share → Add to Home Screen gives a full-screen Puca app.
 Set `PUCA_BIND=127.0.0.1` in the service to restrict it to the Pi.
 
-## Room sensor (ESP32 + DHT22)
+## Room sensor (ESP32-C3 + DHT22)
 
-`esp32/puca-sensor/` is an Arduino sketch that reads a DHT22 (or DHT11) and
+`esp32/puca-sensor/` is an Arduino sketch for an ESP32-C3 (board: ESP32C3 Dev Module,
+USB CDC On Boot enabled) that reads a DHT22 (or DHT11) and
 POSTs `{"name","temp","hum"}` to `http://192.168.4.34/api/climate` every 30 s.
 The Heating screen and the screensaver show the latest reading; it counts as
 offline after 10 minutes without one. `GET /api/climate` lists all sensors.
