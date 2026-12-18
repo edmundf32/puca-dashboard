@@ -143,6 +143,16 @@ def room(kind, ident, name, members):
 
 store = Store()
 
+# Room sensors (ESP32 + DHT22) push readings here: name -> {temp, hum, at}
+climate = {}
+STALE = 600  # seconds without a reading before a sensor counts as offline
+
+
+def climate_snapshot():
+    now = time.time()
+    return {"sensors": [dict(v, name=k, age=round(now - v["at"]), stale=now - v["at"] > STALE)
+                        for k, v in sorted(climate.items())]}
+
 
 def poller():
     while True:
@@ -204,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, f.read(), STATIC[path])
         if self.path == "/api/lights":
             return self.send(200, store.snapshot())
+        if self.path == "/api/climate":
+            return self.send(200, climate_snapshot())
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -217,6 +229,13 @@ class Handler(BaseHTTPRequestHandler):
                 level = body.get("level")
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
+            elif self.path == "/api/climate":
+                name = str(body.get("name") or "Indoors")[:32]
+                if not (-40 <= float(body["temp"]) <= 85 and 0 <= float(body["hum"]) <= 100):
+                    raise ValueError("reading out of range")
+                climate[name] = {"temp": round(float(body["temp"]), 1),
+                                 "hum": round(float(body["hum"])), "at": time.time()}
+                return self.send(200, {"ok": True})
             elif self.path == "/api/all-off":
                 if store.all_group is not None:
                     coap("put", "15004/%d" % store.all_group, {"5850": 0})

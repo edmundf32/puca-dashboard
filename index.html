@@ -79,6 +79,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .heat.off .temp{color:#6E6C66}
 .now{margin:4px 0 0;font-size:17px;color:var(--soft)}
 .now b{color:var(--text)}
+.now span{color:var(--muted)}
 .side{flex:1;display:flex;flex-direction:column;gap:12px;min-width:0}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .mode{height:60px;border-radius:14px;background:var(--surface);color:var(--soft);font-weight:600;font-size:15px}
@@ -179,7 +180,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
             <span class="temp" id="temp">21.0°</span>
             <button class="round" id="up" aria-label="Raise temperature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
           </div>
-          <p class="now">Indoors now <b id="indoor">19.4°</b></p>
+          <p class="now" id="nowLine">Indoors now <b id="indoor">--</b> <span id="hum"></span></p>
         </div>
         <div class="side">
           <div class="modes" role="group" aria-label="Mode">
@@ -224,7 +225,7 @@ const state = {
   view: 'lights',
   rooms: [], lightsError: null, holdUntil: 0,
   heating: {
-    target: 21, indoor: 19.4, mode: 'schedule', boostUntil: 0,
+    target: 21, indoor: null, hum: null, mode: 'schedule', boostUntil: 0,
     schedule: [ { from: '06:30', to: '08:30', temp: 21 }, { from: '17:00', to: '22:30', temp: 21 } ],
     otherTemp: 16
   },
@@ -420,7 +421,7 @@ setInterval(() => { if (state.view === 'lights') pollLights(); }, 5000);
 function renderHeat() {
   const h = state.heating;
   $('temp').textContent = h.target.toFixed(1) + '°';
-  $('indoor').textContent = h.indoor.toFixed(1) + '°';
+  renderClimate();
   $('heat').classList.toggle('off', h.mode === 'off');
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === h.mode));
   const bar = $('bar');
@@ -451,6 +452,24 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
   if (b.dataset.mode === 'boost') state.heating.boostUntil = Date.now() + 3600000;
   renderHeat();
 }));
+
+/* Room sensor (ESP32 + DHT22, see esp32/) pushes to the backend; we read it back */
+function renderClimate() {
+  const h = state.heating;
+  $('indoor').textContent = h.indoor == null ? '--' : h.indoor.toFixed(1) + '°';
+  $('hum').textContent = h.hum == null ? '' : '· ' + h.hum + '% humidity';
+}
+async function pollClimate() {
+  try {
+    const res = await fetch(API + '/api/climate');
+    const s = ((await res.json()).sensors || []).filter((x) => !x.stale)[0];
+    state.heating.indoor = s ? s.temp : null;
+    state.heating.hum = s ? s.hum : null;
+  } catch (e) { state.heating.indoor = state.heating.hum = null; }
+  renderClimate();
+}
+pollClimate();
+setInterval(pollClimate, 30000);
 
 /* ---- Music ---- */
 function renderMusic() {
@@ -504,7 +523,9 @@ function tick() {
     $('saverTime').textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
     $('saverDate').textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     const on = state.rooms.filter((r) => r.on).length;
-    $('saverLights').textContent = state.rooms.length ? (on ? on + ' of ' + state.rooms.length + ' rooms lit' : 'All lights off') : '';
+    const lit = state.rooms.length ? (on ? on + ' of ' + state.rooms.length + ' rooms lit' : 'All lights off') : '';
+    const h = state.heating;
+    $('saverLights').textContent = [h.indoor == null ? '' : h.indoor.toFixed(1) + '° · ' + h.hum + '%', lit].filter(Boolean).join('  ·  ');
   }
   function drift() { /* move a little every minute to avoid burn-in */
     const b = $('saverBox');
