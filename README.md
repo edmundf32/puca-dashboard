@@ -58,12 +58,9 @@ The R-51PM also exposes a HID (buttons) interface. On the Pi, the kernel's HID
 driver polling it makes the speaker's USB link reset every ~1.4 s
 (`usb 1-1.2: reset full-speed USB device` in dmesg), which kills playback
 ("Write error: -19, No such device"). Tell usbhid to ignore that interface by
-appending to the single line in `/boot/firmware/cmdline.txt`, then reboot:
-
-```sh
-sudo sed -i '1 s/$/ usbhid.quirks=0x262a:0x180b:0x4/' /boot/firmware/cmdline.txt
-sudo reboot
-```
+adding `usbhid.quirks=0x262a:0x180b:0x4` to `/boot/firmware/cmdline.txt`.
+`update.sh` does this (via `server/post-update.sh`) and also detaches usbhid
+from the speaker right away, so no reboot is needed for it to work now.
 
 (`0x4` = `HID_QUIRK_IGNORE`. The speaker's own buttons still work on the speaker.)
 
