@@ -17,6 +17,7 @@ ENV_FILE = os.path.expanduser(os.environ.get("PUCA_ENV", "~/.config/puca/.env"))
 PORT = int(os.environ.get("PUCA_PORT", "8321"))
 BIND = os.environ.get("PUCA_BIND", "0.0.0.0")  # whole home network; 127.0.0.1 for Pi only
 COAP = os.environ.get("PUCA_COAP", "coap-client-gnutls")
+AUDIO = os.environ.get("PUCA_AUDIO", "plughw:CARD=R51PM")  # Klipsch R-51PM; by name, card numbers shift
 POLL = 15          # seconds between full light refreshes
 GROUP_POLL = 300   # seconds between group (room) list refreshes
 
@@ -153,6 +154,23 @@ def poller():
         time.sleep(POLL)
 
 
+speaker_lock = threading.Lock()
+
+
+def speaker_test():
+    """Say "Front Left" / "Front Right" once on the speakers. Blocks ~5 s."""
+    if not speaker_lock.acquire(blocking=False):
+        raise RuntimeError("test already playing")
+    try:
+        r = subprocess.run(["speaker-test", "-D", AUDIO, "-c", "2", "-t", "wav", "-l", "1"],
+                           capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            lines = (r.stderr or r.stdout).strip().splitlines()
+            raise RuntimeError(lines[-1] if lines else "speaker-test exit %d" % r.returncode)
+    finally:
+        speaker_lock.release()
+
+
 HEXES = {"f5faf6", "f1e0b5", "efd275"}  # cool, neutral, warm (Trådfri presets)
 
 
@@ -217,6 +235,9 @@ class Handler(BaseHTTPRequestHandler):
                 level = body.get("level")
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
+            elif self.path == "/api/speaker-test":
+                speaker_test()
+                return self.send(200, {"ok": True, "device": AUDIO})
             elif self.path == "/api/all-off":
                 if store.all_group is not None:
                     coap("put", "15004/%d" % store.all_group, {"5850": 0})
