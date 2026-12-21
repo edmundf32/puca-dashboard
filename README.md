@@ -67,27 +67,36 @@ from the speaker right away, so no reboot is needed for it to work now.
 
 ## Spotify (Music screen)
 
-The Pi runs its own Spotify player, **Puca** (librespot via
-[Raspotify](https://github.com/dtcooper/raspotify)), on the Klipsch. The Music
-screen drives it through the Spotify Web API (`server/spotify.py`): now
-playing, play/pause/skip, volume, your playlists and search. Needs Premium.
+The Pi runs **Spotify Soloist** (Spotify's official headless player) as the
+Connect device **Puca**, through PipeWire to the Klipsch. The Music screen
+drives it through the Spotify Web API (`server/spotify.py`): now playing,
+play/pause/skip, volume, your playlists and search. Needs Premium.
+
+(Raspotify/librespot was tried first: Spotify refuses its decryption keys for
+newer accounts, "audio key error", librespot issue #1649, so every track skips.)
 
 One-time setup:
 
 1. developer.spotify.com → Dashboard → Create app. Redirect URI
    `http://127.0.0.1:8321/spotify/callback`, API: **Web API**. Copy the Client ID.
-   (Development Mode: Premium, up to 5 users, since Feb 2026.)
-2. On the Pi: `sh ~/kiosk/server/install-spotify.sh <client id>`
-   (pins the Klipsch to ALSA card 5, installs Raspotify, configures it as
-   "Puca" on `plughw:5`, adds `SPOTIFY_CLIENT_ID` to `~/.config/puca/.env`).
-3. In the Spotify app on your phone, pick **Puca** once from the devices list.
-   This signs the Pi's player in to your account; it remembers it after that.
-4. On the Pi's own screen: Music → **Sign in to Spotify** (needs the USB
-   keyboard). Spotify only allows http redirects to 127.0.0.1 (with a port; the
-   backend also listens on 127.0.0.1:8321 for this), so it can't be done from
-   a phone or PC. The token lives in `~/.config/puca/spotify.json`.
+   (Development Mode: Premium, up to 5 users; sign-in lasts 180 days.)
+2. `sh ~/kiosk/server/install-spotify.sh <client id>` (adds `SPOTIFY_CLIENT_ID`;
+   its Raspotify part is replaced by step 3).
+3. Dashboard → **Spotify Soloist API Key** → generate. Then on the Pi:
+   `sh ~/kiosk/server/install-soloist.sh` and paste the key when asked (stored in
+   `~/.config/puca/soloist.env`, mode 600). This removes Raspotify, installs
+   PipeWire, makes the Klipsch the default output, downloads
+   `soloist_release_arm64.tar.gz` from soloist-builds.spotifycdn.com and runs it
+   as the user service `soloist` (`systemctl --user status soloist`).
+4. Pick **Puca** once in the Spotify app on your phone (pairs it to your account).
+5. Sign the Music screen in: on the Pi screen (Music → Sign in), or from a PC with
+   `ssh -L 8321:127.0.0.1:8321 knockaphuca@<pi>` and http://127.0.0.1:8321/spotify/login.
 
-The speaker test can't play while Spotify holds the Klipsch; pause first.
+**Soloist builds expire after 90 days** (the service stops with exit code 10).
+Re-run `sh ~/kiosk/server/install-soloist.sh` to download the current build.
+
+The speaker test plays through PipeWire when it's running (`paplay`), otherwise
+straight to ALSA.
 
 ## Phone / PC app
 

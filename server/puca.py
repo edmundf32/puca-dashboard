@@ -222,9 +222,16 @@ def speaker_test():
     if not speaker_lock.acquire(blocking=False):
         raise RuntimeError("test already playing")
     try:
-        dev = audio_device()
-        r = subprocess.run(["aplay", "-q", "-D", dev, build_test_wav()],
-                           capture_output=True, text=True, timeout=30)
+        pulse = "/run/user/%d/pulse/native" % os.getuid()
+        if os.path.exists(pulse):
+            # PipeWire (for Spotify Soloist) owns the Klipsch: play through it (default sink)
+            dev = "PipeWire default output"
+            r = subprocess.run(["paplay", build_test_wav()], capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, XDG_RUNTIME_DIR=os.path.dirname(os.path.dirname(pulse))))
+        else:
+            dev = audio_device()
+            r = subprocess.run(["aplay", "-q", "-D", dev, build_test_wav()],
+                               capture_output=True, text=True, timeout=30)
         out = (r.stderr + r.stdout).strip()
         bad = [l for l in out.splitlines() if "error" in l.lower()]
         if r.returncode != 0 or bad:
@@ -298,7 +305,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect(spotify.login_url())
             if path == "/spotify/callback":
                 spotify.callback(query)
-                return self.redirect("http://127.0.0.1%s/?view=music" % ("" if PORT == 80 else ":%d" % PORT))
+                # relative: works on the Pi screen and through an SSH tunnel from a PC
+                return self.send(200, b"<!doctype html><meta http-equiv=refresh content='3;url=/?view=music'>"
+                                      b"<p style='font:22px sans-serif'>Signed in to Spotify. You can close this page.</p>",
+                                 "text/html; charset=utf-8")
             if path == "/api/spotify":
                 return self.send(200, spotify.state())
             if path == "/api/spotify/playlists":
