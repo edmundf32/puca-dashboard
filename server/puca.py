@@ -298,7 +298,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect(spotify.login_url())
             if path == "/spotify/callback":
                 spotify.callback(query)
-                return self.redirect("http://127.0.0.1%s/?view=music" % ("" if PORT == 80 else ":%d" % PORT))
+                # relative: works on the Pi screen and through an SSH tunnel from a PC
+                return self.send(200, b"<!doctype html><meta http-equiv=refresh content='3;url=/?view=music'>"
+                                      b"<p style='font:22px sans-serif'>Signed in to Spotify. You can close this page.</p>",
+                                 "text/html; charset=utf-8")
             if path == "/api/spotify":
                 return self.send(200, spotify.state())
             if path == "/api/spotify/playlists":
