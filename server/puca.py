@@ -10,6 +10,7 @@ import os
 import subprocess
 import threading
 import time
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -168,18 +169,60 @@ def audio_device():
     return "plughw:" + target.replace("card", "")
 
 
+SOUNDS = "/usr/share/sounds/alsa"
+LEAD_IN = 1.0   # seconds of silence first: the R-51PM's amp wakes when a stream opens
+TEST_WAV = "/tmp/puca-speaker-test.wav"
+
+
+def build_test_wav():
+    """Stereo WAV: LEAD_IN silence, "Front Left" on the left only, a short gap,
+    "Front Right" on the right only. Built once from the alsa-utils samples."""
+    if os.path.exists(TEST_WAV):
+        return TEST_WAV
+    clips = []
+    for name in ("Front_Left", "Front_Right"):
+        with wave.open(os.path.join(SOUNDS, name + ".wav")) as w:
+            if w.getnchannels() != 1:
+                raise RuntimeError(name + ".wav is not mono")
+            params = (w.getsampwidth(), w.getframerate())
+            clips.append((params, w.readframes(w.getnframes())))
+    (width, rate), left = clips[0]
+    if clips[1][0] != (width, rate):
+        raise RuntimeError("test samples differ in format")
+    right = clips[1][1]
+    zero = b"\0" * width
+
+    def stereo(mono, side):
+        out = bytearray()
+        for i in range(0, len(mono), width):
+            smp = mono[i:i + width]
+            out += smp + zero if side == "L" else zero + smp
+        return bytes(out)
+
+    silence = lambda sec: zero * 2 * int(rate * sec)
+    data = silence(LEAD_IN) + stereo(left, "L") + silence(0.4) + stereo(right, "R") + silence(0.3)
+    tmp = TEST_WAV + ".part"
+    with wave.open(tmp, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(data)
+    os.replace(tmp, TEST_WAV)
+    return TEST_WAV
+
+
 def speaker_test():
-    """Say "Front Left" / "Front Right" once on the speakers. Blocks ~5 s."""
+    """Play the left/right test once on the speakers. Blocks ~4 s."""
     if not speaker_lock.acquire(blocking=False):
         raise RuntimeError("test already playing")
     try:
         dev = audio_device()
-        r = subprocess.run(["speaker-test", "-D", dev, "-c", "2", "-t", "wav", "-l", "1"],
+        r = subprocess.run(["aplay", "-q", "-D", dev, build_test_wav()],
                            capture_output=True, text=True, timeout=30)
         out = (r.stderr + r.stdout).strip()
         bad = [l for l in out.splitlines() if "error" in l.lower()]
         if r.returncode != 0 or bad:
-            raise RuntimeError((bad or out.splitlines() or ["speaker-test exit %d" % r.returncode])[-1])
+            raise RuntimeError((bad or out.splitlines() or ["aplay exit %d" % r.returncode])[-1])
         return dev
     finally:
         speaker_lock.release()
