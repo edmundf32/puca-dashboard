@@ -92,31 +92,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .sched{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)}
 .sched div{display:flex;justify-content:space-between}
 .sched b{color:var(--text)}
-/* music */
-.music{flex:1;display:flex;flex-direction:column;gap:14px;min-width:0}
-.player{flex:1;display:flex;gap:22px;align-items:center;min-height:0}
-.art{width:220px;height:220px;flex-shrink:0;border-radius:16px;background:var(--warm);display:flex;align-items:center;justify-content:center;color:var(--accent)}
-.art svg{width:72px;height:72px}
-.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
-.track{margin:0;font-size:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.artist{margin:4px 0 0;font-size:16px;color:var(--muted)}
-.progress{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.progress i{display:block;height:100%;background:var(--text)}
-.times{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.controls{display:flex;align-items:center;justify-content:center;gap:22px}
-.controls .round{border:none;background:var(--surface)}
-.controls .round:disabled,.volume input:disabled{opacity:.35}
-.controls .play{width:80px;height:80px;background:var(--accent);color:var(--bg)}
-.controls .play svg{width:32px;height:32px}
-.volume{display:flex;align-items:center;gap:12px;color:var(--muted)}
-.volume svg{width:22px;height:22px;flex-shrink:0}
-.musicbar{display:flex;align-items:center;gap:12px;flex-shrink:0}
-.musicbar .devices{flex:1;min-width:0}
-.musicbar .pill{flex-shrink:0;white-space:nowrap}
-.devices{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.devices span{font-size:14px;color:var(--muted);font-weight:500;margin-right:4px}
-.device{height:52px;padding:0 18px;border-radius:26px;border:2px solid var(--surface);background:var(--surface);color:var(--soft);font-weight:600;font-size:15px}
-.device[aria-pressed=true]{background:var(--warm);color:var(--warm-text);border-color:var(--accent)}
+/* music: just a speaker test for now */
+.music{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-width:0;text-align:center}
+.music .test{width:220px;height:220px;border-radius:50%;border:none;background:var(--accent);color:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:22px;font-weight:700}
+.music .test svg{width:64px;height:64px}
+.music .test:active{transform:scale(.96)}
+.music .test:disabled{opacity:.6}
+.music .out{margin:0;font-size:17px;color:var(--soft)}
+.music .res{margin:0;min-height:22px;font-size:15px;color:var(--muted)}
 /* phones (portrait): nav becomes a bottom tab bar, views stack */
 @media (max-width:640px){
   .app{flex-direction:column-reverse;height:100dvh}
@@ -137,9 +120,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
   .dev input{order:5;flex-basis:100%}
   .heat{flex-direction:column;overflow-y:auto}
   .temp{font-size:52px;min-width:110px}
-  .player{flex-direction:column;align-items:stretch;overflow-y:auto}
-  .art{width:120px;height:120px;align-self:center}
-  .devices{overflow-x:auto}
 }
 /* screensaver (kiosk only) */
 .saver{position:fixed;inset:0;z-index:50;background:#000;display:none;cursor:none}
@@ -203,30 +183,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 
     <section class="view" id="view-music" aria-label="Music">
       <div class="music">
-        <div class="player">
-          <div class="art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></div>
-          <div class="info">
-            <div><p class="track" id="track">Nothing playing</p><p class="artist" id="artist">Spotify isn't connected yet</p></div>
-            <div><div class="progress"><i id="prog" style="width:0"></i></div><div class="times"><span id="pos"></span><span id="dur"></span></div></div>
-            <div class="controls">
-              <button class="round" id="prev" aria-label="Previous track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 19V5"/></svg></button>
-              <button class="round play" id="play" aria-label="Pause"></button>
-              <button class="round" id="next" aria-label="Next track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
-            </div>
-            <label class="volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span class="sr">Volume</span><input type="range" id="volume" min="0" max="100" value="45"></label>
-          </div>
-        </div>
-        <div class="musicbar">
-          <div class="devices" role="group" aria-label="Play on" id="devices"><span>Play on</span></div>
-          <button class="pill" id="spkTest">Test speakers</button>
-        </div>
+        <button class="test" id="spkTest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg><span id="spkLabel">Test</span></button>
+        <p class="out">Plays "Front Left", "Front Right" on the Klipsch R-51PM</p>
+        <p class="res" id="spkRes" role="status"></p>
       </div>
     </section>
   </main>
 </div>
 <div class="saver" id="saver" aria-hidden="true"><div class="box" id="saverBox"><img alt="" id="saverLogo"><span class="t" id="saverTime"></span><span class="d" id="saverDate"></span><span class="l" id="saverLights"></span></div></div>
 <script>
-/* ---- Data: lights come from the local Puca backend (server/puca.py); heating is still a placeholder; music has no Spotify yet ---- */
+/* ---- Data: lights come from the local Puca backend (server/puca.py); heating is still a placeholder; music is a speaker test only ---- */
 const state = {
   view: 'lights',
   rooms: [], lightsError: null, holdUntil: 0,
@@ -234,15 +200,11 @@ const state = {
     target: 21, indoor: 19.4, mode: 'schedule', boostUntil: 0,
     schedule: [ { from: '06:30', to: '08:30', temp: 21 }, { from: '17:00', to: '22:30', temp: 21 } ],
     otherTemp: 16
-  },
-  music: { track: null, playing: false, volume: 45, device: 0, devices: ['Klipsch R-51PM'], pos: 0, dur: 0 }
+  }
 };
 
 const $ = (id) => document.getElementById(id);
-const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
-const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
 const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
 /* ---- Navigation ---- */
 const TITLES = { lights: 'Lights', heating: 'Heating', music: 'Music' };
@@ -270,7 +232,7 @@ function renderSub() {
       t = cur ? 'On schedule until ' + cur.to : (nxt ? 'Next on at ' + nxt.from : 'Schedule done for today');
     }
   }
-  if (state.view === 'music') t = (state.music.track ? 'Spotify · playing on ' : 'Nothing playing · ') + state.music.devices[state.music.device];
+  if (state.view === 'music') t = 'Speaker test · Klipsch R-51PM';
   $('sub').textContent = t;
 }
 
@@ -459,56 +421,28 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
   renderHeat();
 }));
 
-/* ---- Music ---- */
-function renderMusic() {
-  const m = state.music;
-  const live = !!m.track;
-  $('play').innerHTML = m.playing ? PAUSE : PLAY;
-  $('play').setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
-  ['prev', 'play', 'next', 'volume'].forEach((id) => { $(id).disabled = !live; });
-  $('track').textContent = live ? m.track.title : 'Nothing playing';
-  $('artist').textContent = live ? m.track.artist : "Spotify isn't connected yet";
-  $('prog').style.width = live && m.dur ? (m.pos / m.dur * 100) + '%' : '0';
-  $('pos').textContent = live ? mmss(m.pos) : '';
-  $('dur').textContent = live ? mmss(m.dur) : '';
-  const wrap = $('devices');
-  wrap.querySelectorAll('.device').forEach((d) => d.remove());
-  m.devices.forEach((name, i) => {
-    const b = document.createElement('button');
-    b.className = 'device';
-    b.textContent = name;
-    b.setAttribute('aria-pressed', i === m.device);
-    b.addEventListener('click', () => { m.device = i; renderMusic(); });
-    wrap.appendChild(b);
-  });
-  renderSub();
-}
-$('play').addEventListener('click', () => { state.music.playing = !state.music.playing; renderMusic(); });
-$('prev').addEventListener('click', () => { state.music.pos = 0; renderMusic(); });
-$('next').addEventListener('click', () => { state.music.pos = 0; renderMusic(); });
-$('volume').addEventListener('input', (e) => { state.music.volume = Number(e.target.value); });
-/* Plays the left/right voice test on the Klipsch through the backend (speaker-test) */
+/* ---- Music: speaker test on the Klipsch through the backend (speaker-test) ---- */
 $('spkTest').addEventListener('click', async () => {
   const b = $('spkTest');
   if (b.disabled) return;
   b.disabled = true;
-  b.textContent = 'Playing…';
+  $('spkLabel').textContent = 'Playing…';
+  $('spkRes').textContent = '';
   let msg;
   try {
     const res = await fetch(API + '/api/speaker-test', { method: 'POST', body: '{}' });
-    const data = await res.json();
-    msg = res.ok ? 'Done' : 'Failed: ' + (data.error || res.status);
+    const data = await res.json().catch(() => ({}));
+    msg = res.ok ? 'Sent to ' + (data.device || 'the Klipsch') : 'Failed: ' + (data.error || 'HTTP ' + res.status);
   } catch (e) { msg = 'Failed: ' + e.message; }
-  b.textContent = msg;
-  setTimeout(() => { b.textContent = 'Test speakers'; b.disabled = false; }, 4000);
+  $('spkRes').textContent = msg;
+  $('spkLabel').textContent = 'Test';
+  b.disabled = false;
 });
 
 /* ---- Clock and ticking ---- */
 function tick() {
   const n = new Date();
   $('clock').textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
-  const m = state.music;
-  if (m.playing && m.dur) { m.pos = (m.pos + 1) % m.dur; $('prog').style.width = (m.pos / m.dur * 100) + '%'; $('pos').textContent = mmss(m.pos); }
   if (state.heating.mode === 'boost' && Date.now() > state.heating.boostUntil) { state.heating.mode = 'schedule'; renderHeat(); }
   if (n.getSeconds() === 0) { renderSub(); $('nowmark').style.left = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100) + '%'; }
 }
@@ -543,7 +477,7 @@ function tick() {
   }, 1000);
 })();
 document.addEventListener('contextmenu', (e) => e.preventDefault());
-renderRooms(); renderHeat(); renderMusic(); show('lights'); tick();
+renderRooms(); renderHeat(); show('lights'); tick();
 setInterval(tick, 1000);
 </script>
 </body>
