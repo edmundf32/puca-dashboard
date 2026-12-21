@@ -222,9 +222,16 @@ def speaker_test():
     if not speaker_lock.acquire(blocking=False):
         raise RuntimeError("test already playing")
     try:
-        dev = audio_device()
-        r = subprocess.run(["aplay", "-q", "-D", dev, build_test_wav()],
-                           capture_output=True, text=True, timeout=30)
+        pulse = "/run/user/%d/pulse/native" % os.getuid()
+        if os.path.exists(pulse):
+            # PipeWire (for Spotify Soloist) owns the Klipsch: play through it (default sink)
+            dev = "PipeWire default output"
+            r = subprocess.run(["paplay", build_test_wav()], capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, XDG_RUNTIME_DIR=os.path.dirname(os.path.dirname(pulse))))
+        else:
+            dev = audio_device()
+            r = subprocess.run(["aplay", "-q", "-D", dev, build_test_wav()],
+                               capture_output=True, text=True, timeout=30)
         out = (r.stderr + r.stdout).strip()
         bad = [l for l in out.splitlines() if "error" in l.lower()]
         if r.returncode != 0 or bad:
