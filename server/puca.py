@@ -7,6 +7,7 @@ gateway's DTLS handshake. Secrets come from ~/.config/puca/.env:
 """
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -162,11 +163,15 @@ def speaker_test():
     if not speaker_lock.acquire(blocking=False):
         raise RuntimeError("test already playing")
     try:
+        m = re.search(r"CARD=([^,]+)", AUDIO)
+        if m and not os.path.exists("/proc/asound/" + m.group(1)):
+            raise RuntimeError("speaker %s not connected (off, standby or USB unplugged?)" % m.group(1))
         r = subprocess.run(["speaker-test", "-D", AUDIO, "-c", "2", "-t", "wav", "-l", "1"],
                            capture_output=True, text=True, timeout=30)
-        if r.returncode != 0:
-            lines = (r.stderr or r.stdout).strip().splitlines()
-            raise RuntimeError(lines[-1] if lines else "speaker-test exit %d" % r.returncode)
+        out = (r.stderr + r.stdout).strip()
+        bad = [l for l in out.splitlines() if "error" in l.lower()]
+        if r.returncode != 0 or bad:
+            raise RuntimeError((bad or out.splitlines() or ["speaker-test exit %d" % r.returncode])[-1])
     finally:
         speaker_lock.release()
 
