@@ -105,6 +105,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .times{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .controls{display:flex;align-items:center;justify-content:center;gap:22px}
 .controls .round{border:none;background:var(--surface)}
+.controls .round:disabled,.volume input:disabled{opacity:.35}
 .controls .play{width:80px;height:80px;background:var(--accent);color:var(--bg)}
 .controls .play svg{width:32px;height:32px}
 .volume{display:flex;align-items:center;gap:12px;color:var(--muted)}
@@ -205,8 +206,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
         <div class="player">
           <div class="art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></div>
           <div class="info">
-            <div><p class="track" id="track">Track title</p><p class="artist" id="artist">Artist · Album</p></div>
-            <div><div class="progress"><i id="prog" style="width:38%"></i></div><div class="times"><span id="pos">1:24</span><span id="dur">3:41</span></div></div>
+            <div><p class="track" id="track">Nothing playing</p><p class="artist" id="artist">Spotify isn't connected yet</p></div>
+            <div><div class="progress"><i id="prog" style="width:0"></i></div><div class="times"><span id="pos"></span><span id="dur"></span></div></div>
             <div class="controls">
               <button class="round" id="prev" aria-label="Previous track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 19V5"/></svg></button>
               <button class="round play" id="play" aria-label="Pause"></button>
@@ -225,7 +226,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 </div>
 <div class="saver" id="saver" aria-hidden="true"><div class="box" id="saverBox"><img alt="" id="saverLogo"><span class="t" id="saverTime"></span><span class="d" id="saverDate"></span><span class="l" id="saverLights"></span></div></div>
 <script>
-/* ---- Data: lights come from the local Puca backend (server/puca.py); heating and music are still placeholders ---- */
+/* ---- Data: lights come from the local Puca backend (server/puca.py); heating is still a placeholder; music has no Spotify yet ---- */
 const state = {
   view: 'lights',
   rooms: [], lightsError: null, holdUntil: 0,
@@ -234,7 +235,7 @@ const state = {
     schedule: [ { from: '06:30', to: '08:30', temp: 21 }, { from: '17:00', to: '22:30', temp: 21 } ],
     otherTemp: 16
   },
-  music: { playing: true, volume: 45, device: 1, devices: ['This screen', 'Living room', 'Kitchen'], pos: 84, dur: 221 }
+  music: { track: null, playing: false, volume: 45, device: 0, devices: ['Klipsch R-51PM'], pos: 0, dur: 0 }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -269,7 +270,7 @@ function renderSub() {
       t = cur ? 'On schedule until ' + cur.to : (nxt ? 'Next on at ' + nxt.from : 'Schedule done for today');
     }
   }
-  if (state.view === 'music') t = 'Spotify · playing on ' + state.music.devices[state.music.device];
+  if (state.view === 'music') t = (state.music.track ? 'Spotify · playing on ' : 'Nothing playing · ') + state.music.devices[state.music.device];
   $('sub').textContent = t;
 }
 
@@ -461,11 +462,15 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
 /* ---- Music ---- */
 function renderMusic() {
   const m = state.music;
+  const live = !!m.track;
   $('play').innerHTML = m.playing ? PAUSE : PLAY;
   $('play').setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
-  $('prog').style.width = (m.pos / m.dur * 100) + '%';
-  $('pos').textContent = mmss(m.pos);
-  $('dur').textContent = mmss(m.dur);
+  ['prev', 'play', 'next', 'volume'].forEach((id) => { $(id).disabled = !live; });
+  $('track').textContent = live ? m.track.title : 'Nothing playing';
+  $('artist').textContent = live ? m.track.artist : "Spotify isn't connected yet";
+  $('prog').style.width = live && m.dur ? (m.pos / m.dur * 100) + '%' : '0';
+  $('pos').textContent = live ? mmss(m.pos) : '';
+  $('dur').textContent = live ? mmss(m.dur) : '';
   const wrap = $('devices');
   wrap.querySelectorAll('.device').forEach((d) => d.remove());
   m.devices.forEach((name, i) => {
@@ -503,7 +508,7 @@ function tick() {
   const n = new Date();
   $('clock').textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
   const m = state.music;
-  if (m.playing) { m.pos = (m.pos + 1) % m.dur; $('prog').style.width = (m.pos / m.dur * 100) + '%'; $('pos').textContent = mmss(m.pos); }
+  if (m.playing && m.dur) { m.pos = (m.pos + 1) % m.dur; $('prog').style.width = (m.pos / m.dur * 100) + '%'; $('pos').textContent = mmss(m.pos); }
   if (state.heating.mode === 'boost' && Date.now() > state.heating.boostUntil) { state.heating.mode = 'schedule'; renderHeat(); }
   if (n.getSeconds() === 0) { renderSub(); $('nowmark').style.left = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100) + '%'; }
 }
