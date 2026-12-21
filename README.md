@@ -52,6 +52,21 @@ runs `speaker-test -D plughw:<n> -c 2 -t wav -l 1` (says "Front Left",
 Pi). Override the card id with `PUCA_AUDIO_CARD=...` in the service. The service user must be in
 the `audio` group (knockaphuca is).
 
+### R-51PM USB resets (fixed with a kernel option)
+
+The R-51PM also exposes a HID (buttons) interface. On the Pi, the kernel's HID
+driver polling it makes the speaker's USB link reset every ~1.4 s
+(`usb 1-1.2: reset full-speed USB device` in dmesg), which kills playback
+("Write error: -19, No such device"). Tell usbhid to ignore that interface by
+appending to the single line in `/boot/firmware/cmdline.txt`, then reboot:
+
+```sh
+sudo sed -i '1 s/$/ usbhid.quirks=0x262a:0x180b:0x4/' /boot/firmware/cmdline.txt
+sudo reboot
+```
+
+(`0x4` = `HID_QUIRK_IGNORE`. The speaker's own buttons still work on the speaker.)
+
 ## Phone / PC app
 
 The backend listens on the whole home network: open `http://puca.local/`.
