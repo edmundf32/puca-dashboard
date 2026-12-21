@@ -88,7 +88,9 @@ One-time setup:
    PipeWire, makes the Klipsch the default output, downloads
    `soloist_release_arm64.tar.gz` from soloist-builds.spotifycdn.com and runs it
    as the user service `soloist` (`systemctl --user status soloist`).
-4. Pick **Puca** once in the Spotify app on your phone (pairs it to your account).
+4. One-time pairing: select **Puca** once in any Spotify app on the home network
+   (the Windows desktop app works; no phone needed). Soloist has no other login
+   method; the session is then stored in `~/.local/share/soloist` for good.
 5. Sign the Music screen in: on the Pi screen (Music → Sign in), or from a PC with
    `ssh -L 8321:127.0.0.1:8321 knockaphuca@<pi>` and http://127.0.0.1:8321/spotify/login.
 
