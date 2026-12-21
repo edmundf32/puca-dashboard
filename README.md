@@ -45,9 +45,10 @@ The kiosk should open `http://127.0.0.1/` instead of the local file.
 
 ## Speakers (Klipsch R-51PM over USB)
 
-The Music screen's **Test speakers** button calls `POST /api/speaker-test`, which
-runs `speaker-test -D plughw:<n> -c 2 -t wav -l 1` (says "Front Left",
-"Front Right"). `<n>` is looked up on each press from `/proc/asound/R51PM`
+The Music screen's **Test** button calls `POST /api/speaker-test`, which plays
+a stereo WAV with `aplay -D plughw:<n>`: 1 s of silence (the R-51PM's amp wakes
+when a stream opens and clips the first moment), then "Front Left" on the left,
+then "Front Right" on the right (samples from alsa-utils). `<n>` is looked up on each press from `/proc/asound/R51PM`
 (card numbers change between boots, and ALSA's `CARD=R51PM` lookup fails on this
 Pi). Override the card id with `PUCA_AUDIO_CARD=...` in the service. The service user must be in
 the `audio` group (knockaphuca is).
