@@ -43,6 +43,14 @@ sudo systemctl enable --now puca-lights
 
 The kiosk should open `http://127.0.0.1/` instead of the local file.
 
+## Speakers (Klipsch R-51PM over USB)
+
+The Music screen's **Test speakers** button calls `POST /api/speaker-test`, which
+runs `speaker-test -D plughw:CARD=R51PM -c 2 -t wav -l 1` (says "Front Left",
+"Front Right"). The card is addressed by name because its number changes between
+boots. Override with `PUCA_AUDIO=...` in the service. The service user must be in
+the `audio` group (knockaphuca is).
+
 ## Phone / PC app
 
 The backend listens on the whole home network: open `http://puca.local/`.

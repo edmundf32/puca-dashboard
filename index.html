@@ -109,6 +109,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .controls .play svg{width:32px;height:32px}
 .volume{display:flex;align-items:center;gap:12px;color:var(--muted)}
 .volume svg{width:22px;height:22px;flex-shrink:0}
+.musicbar{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.musicbar .devices{flex:1;min-width:0}
+.musicbar .pill{flex-shrink:0;white-space:nowrap}
 .devices{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .devices span{font-size:14px;color:var(--muted);font-weight:500;margin-right:4px}
 .device{height:52px;padding:0 18px;border-radius:26px;border:2px solid var(--surface);background:var(--surface);color:var(--soft);font-weight:600;font-size:15px}
@@ -212,7 +215,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
             <label class="volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span class="sr">Volume</span><input type="range" id="volume" min="0" max="100" value="45"></label>
           </div>
         </div>
-        <div class="devices" role="group" aria-label="Play on" id="devices"><span>Play on</span></div>
+        <div class="musicbar">
+          <div class="devices" role="group" aria-label="Play on" id="devices"><span>Play on</span></div>
+          <button class="pill" id="spkTest">Test speakers</button>
+        </div>
       </div>
     </section>
   </main>
@@ -476,6 +482,21 @@ $('play').addEventListener('click', () => { state.music.playing = !state.music.p
 $('prev').addEventListener('click', () => { state.music.pos = 0; renderMusic(); });
 $('next').addEventListener('click', () => { state.music.pos = 0; renderMusic(); });
 $('volume').addEventListener('input', (e) => { state.music.volume = Number(e.target.value); });
+/* Plays the left/right voice test on the Klipsch through the backend (speaker-test) */
+$('spkTest').addEventListener('click', async () => {
+  const b = $('spkTest');
+  if (b.disabled) return;
+  b.disabled = true;
+  b.textContent = 'Playing…';
+  let msg;
+  try {
+    const res = await fetch(API + '/api/speaker-test', { method: 'POST', body: '{}' });
+    const data = await res.json();
+    msg = res.ok ? 'Done' : 'Failed: ' + (data.error || res.status);
+  } catch (e) { msg = 'Failed: ' + e.message; }
+  b.textContent = msg;
+  setTimeout(() => { b.textContent = 'Test speakers'; b.disabled = false; }, 4000);
+});
 
 /* ---- Clock and ticking ---- */
 function tick() {
