@@ -492,7 +492,7 @@ function renderSpotify() {
   if (setup) return;
   const t = st.here ? st.track : null;
   $('track').textContent = t ? t.title : (st.online ? 'Nothing playing' : 'Puca player offline');
-  $('artist').textContent = t ? t.artist : (st.online ? 'Pick a playlist or search' : (st.device ? 'Spotify is playing on ' + st.device + ' · tap a playlist to move it here' : 'Check raspotify on the Pi'));
+  $('artist').textContent = t ? t.artist : (st.online ? 'Pick a playlist or search' : (st.device ? 'Spotify is playing on ' + st.device + ' · tap a playlist to move it here' : 'Pick Puca once in the Spotify app on your phone'));
   $('art').style.backgroundImage = t && t.art ? 'url("' + t.art + '")' : '';
   $('art').classList.toggle('has', !!(t && t.art));
   const playing = st.here && st.playing;

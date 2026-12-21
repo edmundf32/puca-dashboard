@@ -153,7 +153,7 @@ class Spotify:
     def _here(self):
         d = self.device()
         if not d:
-            raise RuntimeError("%s player is offline (is raspotify running and signed in?)" % self.device_name)
+            raise RuntimeError("%s player not found: pick it once in the Spotify app, or check: systemctl --user status soloist" % self.device_name)
         return d["id"]
 
     def command(self, action, body):
