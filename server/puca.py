@@ -5,13 +5,17 @@ Uses coap-client-gnutls (Debian package libcoap3-bin); the openssl build fails t
 gateway's DTLS handshake. Secrets come from ~/.config/puca/.env:
   TRADFRI_HOST, TRADFRI_ID, TRADFRI_PSK
 """
+import html
 import json
 import os
 import subprocess
 import threading
 import time
 import wave
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from spotify import Spotify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_FILE = os.path.expanduser(os.environ.get("PUCA_ENV", "~/.config/puca/.env"))
@@ -35,6 +39,7 @@ def load_env(path):
 
 
 ENV = load_env(ENV_FILE)
+spotify = Spotify(ENV.get("SPOTIFY_CLIENT_ID", ""), ENV.get("SPOTIFY_DEVICE", "Puca"), PORT)
 coap_lock = threading.Lock()  # the gateway dislikes parallel DTLS sessions
 
 
@@ -271,14 +276,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def redirect(self, url):
+        self.send_response(302)
+        self.send_header("Location", url)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
         path = "/index.html" if path == "/" else path
         if path in STATIC:
             with open(os.path.join(ROOT, path.lstrip("/")), "rb") as f:
                 return self.send(200, f.read(), STATIC[path])
-        if self.path == "/api/lights":
+        if path == "/api/lights":
             return self.send(200, store.snapshot())
+        try:
+            if path == "/spotify/login":
+                if not spotify.client_id:
+                    raise RuntimeError("SPOTIFY_CLIENT_ID missing from ~/.config/puca/.env")
+                return self.redirect(spotify.login_url())
+            if path == "/spotify/callback":
+                spotify.callback(query)
+                return self.redirect("/?view=music")
+            if path == "/api/spotify":
+                return self.send(200, spotify.state())
+            if path == "/api/spotify/playlists":
+                return self.send(200, {"items": spotify.playlists()})
+            if path == "/api/spotify/search":
+                q = urllib.parse.parse_qs(query).get("q", [""])[0].strip()
+                return self.send(200, {"items": spotify.search(q) if q else []})
+        except Exception as e:
+            if path.startswith("/spotify/"):
+                return self.send(500, ("<p style='font:20px sans-serif'>Spotify sign-in failed: %s "
+                                       "<a href='/?view=music'>Back</a></p>" % html.escape(str(e))).encode(),
+                                 "text/html; charset=utf-8")
+            return self.send(500, {"error": str(e)})
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -292,6 +324,9 @@ class Handler(BaseHTTPRequestHandler):
                 level = body.get("level")
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
+            elif self.path.startswith("/api/spotify/"):
+                spotify.command(self.path.rsplit("/", 1)[1], body)
+                return self.send(200, spotify.state())
             elif self.path == "/api/speaker-test":
                 dev = speaker_test()
                 return self.send(200, {"ok": True, "device": dev})

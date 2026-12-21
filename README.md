@@ -65,6 +65,29 @@ from the speaker right away, so no reboot is needed for it to work now.
 
 (`0x4` = `HID_QUIRK_IGNORE`. The speaker's own buttons still work on the speaker.)
 
+## Spotify (Music screen)
+
+The Pi runs its own Spotify player, **Puca** (librespot via
+[Raspotify](https://github.com/dtcooper/raspotify)), on the Klipsch. The Music
+screen drives it through the Spotify Web API (`server/spotify.py`): now
+playing, play/pause/skip, volume, your playlists and search. Needs Premium.
+
+One-time setup:
+
+1. developer.spotify.com → Dashboard → Create app. Redirect URI
+   `http://127.0.0.1/spotify/callback`, API: **Web API**. Copy the Client ID.
+   (Development Mode: Premium, up to 5 users, since Feb 2026.)
+2. On the Pi: `sh ~/kiosk/server/install-spotify.sh <client id>`
+   (pins the Klipsch to ALSA card 5, installs Raspotify, configures it as
+   "Puca" on `plughw:5`, adds `SPOTIFY_CLIENT_ID` to `~/.config/puca/.env`).
+3. In the Spotify app on your phone, pick **Puca** once from the devices list.
+   This signs the Pi's player in to your account; it remembers it after that.
+4. On the Pi's own screen: Music → **Sign in to Spotify** (needs the USB
+   keyboard). Spotify only allows this redirect on 127.0.0.1, so it can't be
+   done from a phone or PC. The token lives in `~/.config/puca/spotify.json`.
+
+The speaker test can't play while Spotify holds the Klipsch; pause first.
+
 ## Phone / PC app
 
 The backend listens on the whole home network: open `http://puca.local/`.
