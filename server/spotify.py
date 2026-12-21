@@ -1,4 +1,4 @@
-"""Spotify Web API control of the Pi's own player (librespot via Raspotify).
+"""Spotify Web API control of the Pi's own player (Spotify Soloist, device "Puca").
 
 One-time setup: a Spotify developer app (Development Mode, Premium) with redirect
 URI http://127.0.0.1:8321/spotify/callback; its Client ID goes in ~/.config/puca/.env
@@ -34,6 +34,7 @@ class Spotify:
         self.redirect = "http://127.0.0.1:%d/spotify/callback" % callback_port
         self.lock = threading.Lock()
         self.pending = {}  # state -> code_verifier
+        self.names = {}  # context uri -> name
         self.tok = {}
         try:
             with open(TOKEN_FILE) as f:
@@ -143,6 +144,7 @@ class Spotify:
             "playing": bool(p.get("is_playing")),
             "volume": dev.get("volume_percent"),
             "progress": p.get("progress_ms", 0), "duration": item.get("duration_ms", 0),
+            "context": (p.get("context") or {}).get("uri"), "uri": item.get("uri"),
             "track": item and {
                 "title": item.get("name"),
                 "artist": ", ".join(a["name"] for a in item.get("artists", [])) or album.get("publisher", ""),
@@ -153,7 +155,7 @@ class Spotify:
     def _here(self):
         d = self.device()
         if not d:
-            raise RuntimeError("%s player is offline (is raspotify running and signed in?)" % self.device_name)
+            raise RuntimeError("%s player is offline (is soloist running and signed in?)" % self.device_name)
         return d["id"]
 
     def command(self, action, body):
@@ -162,6 +164,8 @@ class Spotify:
             payload = None
             if body.get("context"):
                 payload = {"context_uri": body["context"]}
+                if body.get("uri"):  # start the playlist/album at this track
+                    payload["offset"] = {"uri": body["uri"]}
             elif body.get("uri"):
                 payload = {"uris": [body["uri"]]}
             self.call("PUT", "/me/player/play", {"device_id": dev}, payload)
@@ -188,6 +192,71 @@ class Spotify:
         for kind in ("track", "album", "playlist"):
             out += [simple(x, kind) for x in (r.get(kind + "s") or {}).get("items", []) if x]
         return out
+
+
+    def queue(self):
+        """What's playing now and what plays next, plus where it is playing from."""
+        q = self.call("GET", "/me/player/queue") or {}
+        p = self.call("GET", "/me/player") or {}
+        ctx = (p.get("context") or {}).get("uri")
+        cur = q.get("currently_playing")
+        return {
+            "context": ctx and {"uri": ctx, "kind": ctx.split(":")[1], "name": self._name(ctx)},
+            "current": cur and track(cur),
+            "next": [track(x) for x in (q.get("queue") or []) if x][:30],
+        }
+
+    def _name(self, uri):
+        if uri not in self.names:
+            kind, ident = uri.split(":")[1:3]
+            try:
+                if kind == "playlist":
+                    self.names[uri] = self.call("GET", "/playlists/" + ident, {"fields": "name"}).get("name")
+                elif kind == "album":
+                    self.names[uri] = self.call("GET", "/albums/" + ident).get("name")
+                else:
+                    self.names[uri] = None
+            except RuntimeError:
+                self.names[uri] = None
+        return self.names[uri]
+
+    def tracks(self, uri):
+        """The tracks of a playlist or album, for the playlist view."""
+        parts = uri.split(":")
+        if len(parts) != 3 or parts[0] != "spotify" or parts[1] not in ("playlist", "album") \
+                or not parts[2].isalnum():
+            raise ValueError("bad uri")
+        kind, ident = parts[1], parts[2]
+        if kind == "album":
+            a = self.call("GET", "/albums/" + ident) or {}
+            imgs = a.get("images") or []
+            out = [track(dict(t, album=a)) for t in (a.get("tracks") or {}).get("items", []) if t]
+            info = {"name": a.get("name"), "sub": ", ".join(x["name"] for x in a.get("artists", [])),
+                    "art": imgs[-1]["url"] if imgs else None, "total": (a.get("tracks") or {}).get("total")}
+        else:
+            p = self.call("GET", "/playlists/" + ident) or {}
+            imgs = p.get("images") or []
+            box = p.get("items") or p.get("tracks") or {}
+            info = {"name": p.get("name"), "sub": (p.get("owner") or {}).get("display_name", ""),
+                    "art": imgs[-1]["url"] if imgs else None, "total": box.get("total")}
+            entries = box.get("items")  # the playlist object carries its first 100 items
+            if entries is None:
+                entries = (self.call("GET", "/playlists/%s/items" % ident, {"limit": 100}) or {}).get("items", [])
+            out = []
+            for e in entries:
+                t = (e or {}).get("item") or (e or {}).get("track")
+                if t and t.get("uri"):
+                    out.append(track(t))
+        self.names[uri] = info["name"]
+        return dict(info, uri=uri, kind=kind, tracks=out)
+
+
+def track(x):
+    album = x.get("album") or x.get("show") or {}
+    imgs = album.get("images") or x.get("images") or []
+    return {"uri": x.get("uri"), "name": x.get("name"),
+            "sub": ", ".join(a["name"] for a in x.get("artists", [])) or album.get("publisher", ""),
+            "art": imgs[-1]["url"] if imgs else None, "dur": x.get("duration_ms", 0)}
 
 
 def simple(x, kind):

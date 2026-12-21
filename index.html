@@ -92,7 +92,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .sched{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)}
 .sched div{display:flex;justify-content:space-between}
 .sched b{color:var(--text)}
-/* music: Spotify on the Pi's own player (librespot) */
+/* music: Spotify on the Pi's own player (Soloist) */
 .music{flex:1;display:flex;gap:16px;min-width:0;min-height:0}
 .player{flex:1.15;display:flex;flex-direction:column;gap:12px;min-width:0;justify-content:center}
 .np{display:flex;gap:16px;align-items:center;min-width:0}
@@ -126,6 +126,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .item .n{min-width:0;flex:1}
 .item b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.tabs button{height:44px;padding:0 18px;border-radius:22px;background:var(--surface);color:var(--soft);font-weight:600;font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+.tabs .srch{margin-left:auto;width:44px;padding:0;display:flex;align-items:center;justify-content:center}
+.tabs .srch svg{width:20px;height:20px}
+.search[hidden],.plhead[hidden]{display:none}
+.ctx{flex-shrink:0;margin:2px 4px 0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx b{color:var(--text)}
+.item .no{width:20px;flex-shrink:0;text-align:center;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.item .no svg{width:16px;height:16px;color:var(--accent);vertical-align:middle}
+.item .d{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0}
+.item.cur{background:var(--warm)}
+.item.cur b{color:var(--accent)}
+.plhead{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.plhead .back{width:44px;height:44px;flex-shrink:0;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center}
+.plhead .back svg{width:22px;height:22px}
+.plhead .th{width:52px;height:52px;flex-shrink:0;border-radius:10px;background:var(--warm) center/cover no-repeat}
+.plhead .n{flex:1;min-width:0}
+.plhead b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plhead small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plhead .playall{width:52px;height:52px;flex-shrink:0;border-radius:50%;background:var(--accent);color:var(--bg);display:flex;align-items:center;justify-content:center}
+.plhead .playall svg{width:22px;height:22px}
+.plhead button:active{transform:scale(.94)}
+.track{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
 .setup{flex:1;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:0 24px}
 .setup p{margin:0;font-size:17px;color:var(--soft);max-width:520px;line-height:1.4}
 .setup .big{height:64px;padding:0 32px;border-radius:32px;background:var(--accent);color:var(--bg);font-size:19px;font-weight:700;display:inline-flex;align-items:center;text-decoration:none}
@@ -232,7 +256,17 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
           <div class="mfoot"><button class="pill" id="spkTest">Test speakers</button><span id="mMsg" role="status"></span></div>
         </div>
         <div class="browse">
-          <input class="search" id="q" type="search" placeholder="Search songs, albums, playlists" autocomplete="off" enterkeyhint="search">
+          <div class="tabs" role="group" aria-label="Show">
+            <button id="tabQueue" aria-pressed="false">Up next</button>
+            <button id="tabLists" aria-pressed="false">Playlists</button>
+            <button class="srch" id="tabSearch" aria-pressed="false" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+          </div>
+          <input class="search" id="q" type="search" placeholder="Search songs, albums, playlists" autocomplete="off" enterkeyhint="search" hidden>
+          <div class="plhead" id="plHead" hidden>
+            <button class="back" id="plBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <span class="th" id="plArt"></span><span class="n"><b id="plName"></b><small id="plSub"></small></span>
+            <button class="playall" id="plPlay" aria-label="Play from the top"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
+          </div>
           <div class="list" id="list"></div>
         </div>
       </div>
@@ -492,7 +526,7 @@ function renderSpotify() {
   if (setup) return;
   const t = st.here ? st.track : null;
   $('track').textContent = t ? t.title : (st.online ? 'Nothing playing' : 'Puca player offline');
-  $('artist').textContent = t ? t.artist : (st.online ? 'Pick a playlist or search' : (st.device ? 'Spotify is playing on ' + st.device + ' · tap a playlist to move it here' : 'Check raspotify on the Pi'));
+  $('artist').textContent = t ? t.artist : (st.online ? 'Pick a playlist or search' : (st.device ? 'Spotify is playing on ' + st.device + ' · tap a playlist to move it here' : 'Check the soloist service on the Pi'));
   $('art').style.backgroundImage = t && t.art ? 'url("' + t.art + '")' : '';
   $('art').classList.toggle('has', !!(t && t.art));
   const playing = st.here && st.playing;
@@ -523,6 +557,7 @@ async function pollSpotify() {
   } catch (e) { if (my === sp.seq) sp.st = { error: e.message }; }
   sp.at = Date.now();
   renderSpotify();
+  afterState();
   if (sp.st && sp.st.authorized && !sp.lists) loadPlaylists();
 }
 async function spCmd(action, body) {
@@ -532,49 +567,134 @@ async function spCmd(action, body) {
     const res = await fetch(API + '/api/spotify/' + action, { method: 'POST', body: JSON.stringify(body || {}) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.status);
-    sp.st = data; sp.at = Date.now(); renderSpotify();
+    sp.st = data; sp.at = Date.now(); renderSpotify(); sp.qAt = 0; afterState();
   } catch (e) { mMsg(e.message); }
   setTimeout(pollSpotify, 800);
 }
-function itemButton(x) {
+/* Right panel: "Up next" (queue) or "Playlists" (your playlists, search, or one playlist's tracks) */
+const BARS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="9" width="3" height="11" rx="1"/><rect x="10.5" y="4" width="3" height="16" rx="1"/><rect x="17" y="12" width="3" height="8" rx="1"/></svg>';
+Object.assign(sp, { tab: null, searching: false, open: null, queue: null, qKey: '', qAt: 0, results: null });
+async function getJSON(url) {
+  const res = await fetch(API + url);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.status);
+  return data;
+}
+function row(x, opts) {
   const b = document.createElement('button');
-  b.className = 'item';
-  b.innerHTML = '<span class="th"></span><span class="n"><b></b><small></small></span>';
-  if (x.art) b.firstChild.style.backgroundImage = 'url("' + x.art + '")';
+  b.className = 'item' + (opts.cur ? ' cur' : '');
+  b.innerHTML = (opts.no != null ? '<span class="no"></span>' : '') + '<span class="th"></span><span class="n"><b></b><small></small></span>' + (x.dur ? '<span class="d"></span>' : '');
+  if (opts.no != null) { const n = b.querySelector('.no'); if (opts.cur) n.innerHTML = BARS; else n.textContent = opts.no; }
+  if (x.art) b.querySelector('.th').style.backgroundImage = 'url("' + x.art + '")';
   b.querySelector('b').textContent = x.name;
-  b.querySelector('small').textContent = (x.kind === 'track' ? '' : x.kind[0].toUpperCase() + x.kind.slice(1) + (x.sub ? ' · ' : '')) + (x.sub || '');
-  b.addEventListener('click', () => spCmd('play', x.kind === 'track' ? { uri: x.uri } : { context: x.uri }));
+  b.querySelector('small').textContent = opts.sub != null ? opts.sub : (x.sub || '');
+  if (x.dur) b.querySelector('.d').textContent = mmss(x.dur);
+  b.addEventListener('click', opts.tap);
   return b;
 }
-function renderList(title, items, empty) {
-  const list = $('list');
+function heading(t) { const h = document.createElement('h3'); h.textContent = t; return h; }
+const kindSub = (x) => x.kind === 'track' ? (x.sub || '') : x.kind[0].toUpperCase() + x.kind.slice(1) + (x.sub ? ' · ' + x.sub : '');
+function browseTap(x) { return () => x.kind === 'track' ? spCmd('play', { uri: x.uri }) : openList(x); }
+function renderBrowse() {
+  const st = sp.st || {}, list = $('list'), curUri = st.here ? st.uri : null;
+  if (!sp.tab) return;
+  $('tabQueue').setAttribute('aria-pressed', sp.tab === 'queue');
+  $('tabLists').setAttribute('aria-pressed', sp.tab === 'lists' && !sp.searching);
+  $('tabSearch').setAttribute('aria-pressed', sp.tab === 'lists' && sp.searching);
+  const opened = sp.tab === 'lists' && sp.open;
+  $('q').hidden = !(sp.tab === 'lists' && sp.searching && !opened);
+  $('plHead').hidden = !opened;
+  const top = list.scrollTop;
   list.textContent = '';
-  const h = document.createElement('h3');
-  h.textContent = items.length ? title : empty;
-  list.appendChild(h);
-  items.forEach((x) => list.appendChild(itemButton(x)));
+  if (sp.tab === 'queue') {
+    const q = sp.queue;
+    if (!q) { list.appendChild(heading(st.online ? 'Loading…' : 'Puca player offline')); return; }
+    if (!st.here || !q.current) { list.appendChild(heading('Nothing playing on Puca. Pick something in Playlists.')); return; }
+    if (q.context) {
+      const c = document.createElement('p');
+      c.className = 'ctx';
+      c.append('Playing from ');
+      const n = document.createElement('b'); n.textContent = q.context.name || q.context.kind; c.append(n, ' · ' + q.context.kind);
+      list.appendChild(c);
+    }
+    const ctx = q.context && q.context.uri;
+    list.appendChild(row(q.current, { cur: true, no: '', tap: () => {} }));
+    list.appendChild(heading(q.next.length ? 'Next' : 'Nothing queued after this'));
+    q.next.forEach((x, i) => list.appendChild(row(x, { no: i + 1, tap: () => spCmd('play', ctx ? { context: ctx, uri: x.uri } : { uri: x.uri }) })));
+  } else if (opened) {
+    const o = sp.open;
+    $('plName').textContent = o.name || '';
+    $('plSub').textContent = o.loading ? 'Loading…' : [o.kind === 'album' ? 'Album' : 'Playlist', o.sub, o.total != null ? o.total + ' songs' : ''].filter(Boolean).join(' · ');
+    $('plArt').style.backgroundImage = o.art ? 'url("' + o.art + '")' : '';
+    if (o.error) list.appendChild(heading('Spotify won\'t list these tracks (' + o.error + '). ▶ still plays it.'));
+    else if (!o.loading && !o.tracks.length) list.appendChild(heading('No tracks'));
+    (o.tracks || []).forEach((x, i) => list.appendChild(row(x, { no: i + 1, cur: x.uri === curUri && st.context === o.uri, tap: () => spCmd('play', { context: o.uri, uri: x.uri }) })));
+  } else if (sp.searching && $('q').value.trim()) {
+    const r = sp.results;
+    list.appendChild(heading(!r ? 'Searching…' : r.length ? 'Results' : 'Nothing found'));
+    (r || []).forEach((x) => list.appendChild(row(x, { sub: kindSub(x), tap: browseTap(x) })));
+  } else {
+    const ls = sp.lists;
+    list.appendChild(heading(!ls ? 'Loading…' : ls.length ? 'Your playlists' : 'No playlists'));
+    (ls || []).forEach((x) => list.appendChild(row(x, { sub: kindSub(x), cur: st.here && st.context === x.uri, tap: browseTap(x) })));
+  }
+  list.scrollTop = top;
+}
+function setTab(tab, searching) {
+  const changed = sp.tab !== tab || sp.searching !== !!searching;
+  sp.tab = tab; sp.searching = !!searching;
+  if (tab === 'lists' && changed) sp.open = null;
+  if (tab === 'queue') loadQueue(true);
+  renderBrowse();
+  if (changed) $('list').scrollTop = 0;
+  if (searching && changed) $('q').focus();
+}
+async function loadQueue(force) {
+  const st = sp.st || {};
+  if (!st.authorized) return;
+  const key = (st.here ? st.uri : '') + '|' + st.context;
+  if (!force && key === sp.qKey && Date.now() - sp.qAt < 20000) return;
+  sp.qKey = key; sp.qAt = Date.now();
+  try { sp.queue = await getJSON('/api/spotify/queue'); } catch (e) { mMsg(e.message); }
+  if (sp.tab === 'queue') renderBrowse();
+}
+async function openList(x) {
+  sp.open = { uri: x.uri, kind: x.kind, name: x.name, sub: x.sub, art: x.art, loading: true, tracks: [] };
+  renderBrowse(); $('list').scrollTop = 0;
+  const my = sp.open;
+  try { Object.assign(my, await getJSON('/api/spotify/tracks?uri=' + encodeURIComponent(x.uri)), { loading: false }); }
+  catch (e) { Object.assign(my, { loading: false, error: e.message }); }
+  if (sp.open === my) renderBrowse();
 }
 async function loadPlaylists() {
   sp.lists = [];
-  try {
-    const res = await fetch(API + '/api/spotify/playlists');
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || res.status);
-    sp.lists = data.items;
-  } catch (e) { sp.lists = null; mMsg(e.message); return; }
-  if (!$('q').value.trim()) renderList('Your playlists', sp.lists, 'No playlists');
+  try { sp.lists = (await getJSON('/api/spotify/playlists')).items; }
+  catch (e) { sp.lists = null; mMsg(e.message); return; }
+  renderBrowse();
 }
+function afterState() {
+  const st = sp.st;
+  if (!st || !st.authorized) return;
+  if (!sp.tab) setTab(st.here && st.track ? 'queue' : 'lists');
+  if (sp.tab === 'queue') loadQueue(false);
+  renderBrowse();
+}
+$('tabQueue').addEventListener('click', () => setTab('queue'));
+$('tabLists').addEventListener('click', () => setTab('lists'));
+$('tabSearch').addEventListener('click', () => setTab('lists', !(sp.tab === 'lists' && sp.searching)));
+$('plBack').addEventListener('click', () => { sp.open = null; renderBrowse(); });
+$('plPlay').addEventListener('click', () => { if (sp.open) spCmd('play', { context: sp.open.uri }); });
 let searchTimer = 0;
 $('q').addEventListener('input', () => {
   clearTimeout(searchTimer);
   const q = $('q').value.trim();
-  if (!q) { renderList('Your playlists', sp.lists || [], 'No playlists'); return; }
+  sp.results = null;
+  renderBrowse();
+  if (!q) return;
   searchTimer = setTimeout(async () => {
     try {
-      const res = await fetch(API + '/api/spotify/search?q=' + encodeURIComponent(q));
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || res.status);
-      if ($('q').value.trim() === q) renderList('Results', data.items, 'Nothing found');
+      const data = await getJSON('/api/spotify/search?q=' + encodeURIComponent(q));
+      if ($('q').value.trim() === q) { sp.results = data.items; renderBrowse(); }
     } catch (e) { mMsg(e.message); }
   }, 400);
 });

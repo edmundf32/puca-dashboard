@@ -313,6 +313,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, spotify.state())
             if path == "/api/spotify/playlists":
                 return self.send(200, {"items": spotify.playlists()})
+            if path == "/api/spotify/queue":
+                return self.send(200, spotify.queue())
+            if path == "/api/spotify/tracks":
+                return self.send(200, spotify.tracks(urllib.parse.parse_qs(query).get("uri", [""])[0]))
             if path == "/api/spotify/search":
                 q = urllib.parse.parse_qs(query).get("q", [""])[0].strip()
                 return self.send(200, {"items": spotify.search(q) if q else []})
