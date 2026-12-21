@@ -1,6 +1,8 @@
 #!/bin/sh
-# Pull latest dashboard, restart the backend and the kiosk.
+# Pull latest dashboard, restart the backend (if installed) and the kiosk.
 set -e
 git -C ~/kiosk pull
-sudo systemctl restart puca-lights 2>/dev/null || true
+if systemctl list-unit-files puca-lights.service >/dev/null 2>&1; then
+  sudo systemctl restart puca-lights
+fi
 sudo systemctl restart getty@tty1
