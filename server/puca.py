@@ -7,7 +7,6 @@ gateway's DTLS handshake. Secrets come from ~/.config/puca/.env:
 """
 import json
 import os
-import re
 import subprocess
 import threading
 import time
@@ -18,7 +17,7 @@ ENV_FILE = os.path.expanduser(os.environ.get("PUCA_ENV", "~/.config/puca/.env"))
 PORT = int(os.environ.get("PUCA_PORT", "8321"))
 BIND = os.environ.get("PUCA_BIND", "0.0.0.0")  # whole home network; 127.0.0.1 for Pi only
 COAP = os.environ.get("PUCA_COAP", "coap-client-gnutls")
-AUDIO = os.environ.get("PUCA_AUDIO", "plughw:CARD=R51PM")  # Klipsch R-51PM; by name, card numbers shift
+AUDIO_CARD = os.environ.get("PUCA_AUDIO_CARD", "R51PM")  # ALSA card id of the Klipsch R-51PM
 POLL = 15          # seconds between full light refreshes
 GROUP_POLL = 300   # seconds between group (room) list refreshes
 
@@ -158,20 +157,30 @@ def poller():
 speaker_lock = threading.Lock()
 
 
+def audio_device():
+    """plughw:<n> for AUDIO_CARD. The number is looked up each time (it can change
+    between boots) from the kernel's /proc/asound/<id> -> cardN link, because
+    ALSA's own by-name lookup (hw:CARD=R51PM) fails on this Pi."""
+    try:
+        target = os.readlink("/proc/asound/" + AUDIO_CARD)
+    except OSError:
+        raise RuntimeError("speaker %s not connected (off, standby or USB unplugged?)" % AUDIO_CARD)
+    return "plughw:" + target.replace("card", "")
+
+
 def speaker_test():
     """Say "Front Left" / "Front Right" once on the speakers. Blocks ~5 s."""
     if not speaker_lock.acquire(blocking=False):
         raise RuntimeError("test already playing")
     try:
-        m = re.search(r"CARD=([^,]+)", AUDIO)
-        if m and not os.path.exists("/proc/asound/" + m.group(1)):
-            raise RuntimeError("speaker %s not connected (off, standby or USB unplugged?)" % m.group(1))
-        r = subprocess.run(["speaker-test", "-D", AUDIO, "-c", "2", "-t", "wav", "-l", "1"],
+        dev = audio_device()
+        r = subprocess.run(["speaker-test", "-D", dev, "-c", "2", "-t", "wav", "-l", "1"],
                            capture_output=True, text=True, timeout=30)
         out = (r.stderr + r.stdout).strip()
         bad = [l for l in out.splitlines() if "error" in l.lower()]
         if r.returncode != 0 or bad:
             raise RuntimeError((bad or out.splitlines() or ["speaker-test exit %d" % r.returncode])[-1])
+        return dev
     finally:
         speaker_lock.release()
 
@@ -241,8 +250,8 @@ class Handler(BaseHTTPRequestHandler):
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
             elif self.path == "/api/speaker-test":
-                speaker_test()
-                return self.send(200, {"ok": True, "device": AUDIO})
+                dev = speaker_test()
+                return self.send(200, {"ok": True, "device": dev})
             elif self.path == "/api/all-off":
                 if store.all_group is not None:
                     coap("put", "15004/%d" % store.all_group, {"5850": 0})
