@@ -75,7 +75,7 @@ playing, play/pause/skip, volume, your playlists and search. Needs Premium.
 One-time setup:
 
 1. developer.spotify.com → Dashboard → Create app. Redirect URI
-   `http://127.0.0.1/spotify/callback`, API: **Web API**. Copy the Client ID.
+   `http://127.0.0.1:8321/spotify/callback`, API: **Web API**. Copy the Client ID.
    (Development Mode: Premium, up to 5 users, since Feb 2026.)
 2. On the Pi: `sh ~/kiosk/server/install-spotify.sh <client id>`
    (pins the Klipsch to ALSA card 5, installs Raspotify, configures it as
@@ -83,8 +83,9 @@ One-time setup:
 3. In the Spotify app on your phone, pick **Puca** once from the devices list.
    This signs the Pi's player in to your account; it remembers it after that.
 4. On the Pi's own screen: Music → **Sign in to Spotify** (needs the USB
-   keyboard). Spotify only allows this redirect on 127.0.0.1, so it can't be
-   done from a phone or PC. The token lives in `~/.config/puca/spotify.json`.
+   keyboard). Spotify only allows http redirects to 127.0.0.1 (with a port; the
+   backend also listens on 127.0.0.1:8321 for this), so it can't be done from
+   a phone or PC. The token lives in `~/.config/puca/spotify.json`.
 
 The speaker test can't play while Spotify holds the Klipsch; pause first.
 

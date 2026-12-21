@@ -1,7 +1,7 @@
 """Spotify Web API control of the Pi's own player (librespot via Raspotify).
 
 One-time setup: a Spotify developer app (Development Mode, Premium) with redirect
-URI http://127.0.0.1/spotify/callback; its Client ID goes in ~/.config/puca/.env
+URI http://127.0.0.1:8321/spotify/callback; its Client ID goes in ~/.config/puca/.env
 as SPOTIFY_CLIENT_ID. Sign-in uses PKCE (no client secret) and must happen on the
 Pi's own screen, because Spotify only allows http redirects to 127.0.0.1.
 The refresh token is kept in ~/.config/puca/spotify.json (mode 600).
@@ -27,10 +27,11 @@ TOKEN_FILE = os.path.expanduser(os.environ.get("PUCA_SPOTIFY_TOKEN", "~/.config/
 
 
 class Spotify:
-    def __init__(self, client_id, device_name, port):
+    def __init__(self, client_id, device_name, callback_port):
         self.client_id = client_id
         self.device_name = device_name
-        self.redirect = "http://127.0.0.1%s/spotify/callback" % ("" if port == 80 else ":%d" % port)
+        # Spotify only accepts http redirects to 127.0.0.1 with an explicit port
+        self.redirect = "http://127.0.0.1:%d/spotify/callback" % callback_port
         self.lock = threading.Lock()
         self.pending = {}  # state -> code_verifier
         self.tok = {}

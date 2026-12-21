@@ -39,7 +39,8 @@ def load_env(path):
 
 
 ENV = load_env(ENV_FILE)
-spotify = Spotify(ENV.get("SPOTIFY_CLIENT_ID", ""), ENV.get("SPOTIFY_DEVICE", "Puca"), PORT)
+CALLBACK_PORT = int(os.environ.get("PUCA_SPOTIFY_CALLBACK_PORT", "8321"))  # Pi-only listener for sign-in
+spotify = Spotify(ENV.get("SPOTIFY_CLIENT_ID", ""), ENV.get("SPOTIFY_DEVICE", "Puca"), CALLBACK_PORT)
 coap_lock = threading.Lock()  # the gateway dislikes parallel DTLS sessions
 
 
@@ -297,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect(spotify.login_url())
             if path == "/spotify/callback":
                 spotify.callback(query)
-                return self.redirect("/?view=music")
+                return self.redirect("http://127.0.0.1%s/?view=music" % ("" if PORT == 80 else ":%d" % PORT))
             if path == "/api/spotify":
                 return self.send(200, spotify.state())
             if path == "/api/spotify/playlists":
@@ -347,4 +348,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=poller, daemon=True).start()
+    if CALLBACK_PORT != PORT:  # Spotify sign-in lands here (127.0.0.1 only)
+        cb = ThreadingHTTPServer(("127.0.0.1", CALLBACK_PORT), Handler)
+        threading.Thread(target=cb.serve_forever, daemon=True).start()
     ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()
