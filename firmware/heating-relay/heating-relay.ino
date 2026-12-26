@@ -29,9 +29,9 @@ void sendByte(uint8_t b) {
   for (int i = 7; i >= 0; i--) {
     digitalWrite(SCL_PIN, LOW);
     digitalWrite(SDA_PIN, (b >> i) & 1);
-    delayMicroseconds(1);
+    delayMicroseconds(4);
     digitalWrite(SCL_PIN, HIGH);
-    delayMicroseconds(1);
+    delayMicroseconds(4);
   }
 }
 
@@ -56,7 +56,7 @@ void box(int x, int y, int w, int h, Colour c) {
 void clearScreen() {
   const uint8_t cmd[] = {0x25, 0, 0, 95, 63};
   for (uint8_t v : cmd) command(v);
-  delay(5);
+  delay(10);
 }
 
 // 5x7 letters, only the ones this screen uses
@@ -108,8 +108,12 @@ void show() {
                      : (lastOk && millis() - lastOk < 15000) ? "PUCA OK"
                      : "NO PUCA";
   String now = String(heatOn) + mode + link;
-  if (now == shown) return;  // redraw only on change, so no flicker
+  static unsigned long drawn = 0;
+  // redraw on change, and once a minute to tidy away any glitch
+  if (now == shown && millis() - drawn < 60000) return;
   shown = now;
+  drawn = millis();
+  delay(300);  // let the relay settle before talking to the screen
   clearScreen();
   String m = mode;
   m.toUpperCase();
