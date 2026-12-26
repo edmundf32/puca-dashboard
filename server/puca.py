@@ -15,6 +15,7 @@ import wave
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from heating import Heating
 from spotify import Spotify
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -150,6 +151,7 @@ def room(kind, ident, name, members):
 
 
 store = Store()
+heating = Heating()
 
 
 def poller():
@@ -298,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, f.read(), STATIC[path])
         if path == "/api/lights":
             return self.send(200, store.snapshot())
+        if path == "/api/heating":
+            return self.send(200, heating.state())
+        if path == "/api/heating/relay":
+            return self.send(200, heating.relay())
         try:
             if path == "/spotify/login":
                 if not spotify.client_id:
@@ -331,7 +337,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            if self.path == "/api/set":
+            if self.path == "/api/heating":
+                heating.set(body.get("mode"))
+                return self.send(200, heating.state())
+            elif self.path == "/api/set":
                 kind, ident = body["kind"], int(body["id"])
                 if kind not in ("group", "light"):
                     raise ValueError("bad kind")

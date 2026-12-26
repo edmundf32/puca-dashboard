@@ -103,3 +103,14 @@ straight to ALSA.
 The backend listens on the whole home network: open `http://puca.local/`.
 On iPhone, Safari → Share → Add to Home Screen gives a full-screen Puca app.
 Set `PUCA_BIND=127.0.0.1` in the service to restrict it to the Pi.
+
+## Heating (ESP32-C3 relay)
+
+The relay replaces the tado on the boiler's two switching wires (COM and NO).
+The C3 polls `/api/heating/relay` every 5 s and switches off if Puca is silent
+for 2 minutes. Schedule, boost and off only: there is no room temperature sensor.
+
+1. Copy `firmware/heating-relay/secrets.example.h` to `secrets.h`, add Wi-Fi details.
+2. Flash `heating-relay.ino` (board: ESP32C3 Dev Module).
+3. Wiring: relay D to GPIO 5, + to 5V, - to G.
+4. OLED (SPI): VCC 3.3, GND G, SCL 4, SDA 6, RES 7, DC 3, CS 8. SSD1331, driven directly; no display library needed.
