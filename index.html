@@ -92,6 +92,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 .sched{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--soft)}
 .sched div{display:flex;justify-content:space-between}
 .sched b{color:var(--text)}
+.edit{margin-top:auto;min-height:52px;border-radius:14px;background:var(--line);font-weight:600;font-size:16px}
+.editor{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;flex-direction:column;gap:12px;padding:18px 22px;overflow-y:auto}
+.editor.on{display:flex}
+.editor h2{margin:0;font-size:24px}
+.editor button{min-height:56px;min-width:56px;border-radius:14px;background:var(--surface);font-weight:600;font-size:18px}
+.editor .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.editor .row span{font-size:14px;color:var(--muted)}
+.editor .row b{font-size:28px;min-width:84px;text-align:center;font-variant-numeric:tabular-nums}
+.editor .del{margin-left:auto;padding:0 14px;font-size:15px}
+.editor .foot{display:flex;gap:10px;margin-top:auto}
+.editor .foot button{flex:1}
+.editor .save{background:var(--accent);color:var(--bg)}
+.editor .msg{margin:0;color:var(--heat);min-height:20px}
 /* music: Spotify on the Pi's own player (Soloist) */
 .music{flex:1;display:flex;gap:16px;min-width:0;min-height:0}
 .player{flex:1.15;display:flex;flex-direction:column;gap:12px;min-width:0;justify-content:center}
@@ -229,10 +242,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
             <div class="bar" id="bar"><i class="nowmark" id="nowmark"></i></div>
             <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
             <div class="sched" id="sched"></div>
+            <button class="edit" id="editSched">Change times</button>
           </div>
         </div>
       </div>
     </section>
+
+    <div class="editor" id="editor" role="dialog" aria-label="Heating times">
+      <h2>Heating times (every day)</h2>
+      <div id="rows" style="display:flex;flex-direction:column;gap:10px"></div>
+      <button id="addSlot">+ Add a time</button>
+      <p class="msg" id="edMsg"></p>
+      <div class="foot"><button id="edCancel">Cancel</button><button class="save" id="edSave">Save</button></div>
+    </div>
 
     <section class="view" id="view-music" aria-label="Music">
       <div class="music off" id="music">
@@ -485,6 +507,51 @@ function renderHeat() {
   });
   renderSub();
 }
+/* schedule editor: 15-minute steps, nothing changes until Save */
+let draft = [];
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function renderEditor() {
+  $('rows').innerHTML = '';
+  draft.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    ['from', 'to'].forEach((k) => {
+      row.insertAdjacentHTML('beforeend', '<span>' + (k === 'from' ? 'On' : 'Off') + '</span><button aria-label="Earlier">−</button><b>' + hhmm(s[k]) + '</b><button aria-label="Later">+</button>');
+      const [minus, plus] = [...row.querySelectorAll('button')].slice(-2);
+      const step = (d) => {
+        s[k] = k === 'from' ? Math.min(Math.max(s[k] + d, 0), s.to - 15) : Math.min(Math.max(s[k] + d, s.from + 15), 1440);
+        renderEditor();
+      };
+      minus.onclick = () => step(-15);
+      plus.onclick = () => step(15);
+    });
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = 'Remove';
+    del.onclick = () => { draft.splice(i, 1); renderEditor(); };
+    row.appendChild(del);
+    $('rows').appendChild(row);
+  });
+  $('addSlot').style.display = draft.length < 4 ? '' : 'none';
+}
+$('editSched').onclick = () => {
+  draft = state.heating.schedule.map((s) => ({ from: mins(s.from), to: mins(s.to) }));
+  $('edMsg').textContent = '';
+  renderEditor();
+  $('editor').classList.add('on');
+};
+$('addSlot').onclick = () => { draft.push({ from: 720, to: 780 }); renderEditor(); };
+$('edCancel').onclick = () => $('editor').classList.remove('on');
+$('edSave').onclick = async () => {
+  try {
+    const schedule = draft.map((s) => ({ from: hhmm(s.from), to: hhmm(s.to) }));
+    const res = await fetch(API + '/api/heating', { method: 'POST', body: JSON.stringify({ schedule }) });
+    if (!res.ok) throw new Error(res.status);
+    Object.assign(state.heating, await res.json(), { error: false });
+    $('editor').classList.remove('on');
+    renderHeat();
+  } catch (e) { $('edMsg').textContent = 'Not saved. Try again.'; }
+};
 async function heatReq(mode) {
   try {
     const res = await fetch(API + '/api/heating', mode ? { method: 'POST', body: JSON.stringify({ mode }) } : {});

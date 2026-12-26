@@ -338,7 +338,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             if self.path == "/api/heating":
-                heating.set(body.get("mode"))
+                if "schedule" in body:
+                    heating.set_schedule(body["schedule"])
+                else:
+                    heating.set(body.get("mode"))
                 return self.send(200, heating.state())
             elif self.path == "/api/set":
                 kind, ident = body["kind"], int(body["id"])
