@@ -214,13 +214,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
     <section class="view" id="view-heating" aria-label="Heating">
       <div class="heat" id="heat">
         <div class="target">
-          <p class="label">Set to</p>
-          <div class="dial">
-            <button class="round" id="down" aria-label="Lower temperature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-            <span class="temp" id="temp">21.0°</span>
-            <button class="round" id="up" aria-label="Raise temperature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-          </div>
-          <p class="now">Indoors now <b id="indoor">19.4°</b></p>
+          <p class="label">Boiler</p>
+          <span class="temp" id="temp">–</span>
+          <p class="now" id="relayNote"></p>
         </div>
         <div class="side">
           <div class="modes" role="group" aria-label="Mode">
@@ -275,15 +271,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 </div>
 <div class="saver" id="saver" aria-hidden="true"><div class="box" id="saverBox"><img alt="" id="saverLogo"><span class="t" id="saverTime"></span><span class="d" id="saverDate"></span><span class="l" id="saverLights"></span></div></div>
 <script>
-/* ---- Data: lights come from the local Puca backend (server/puca.py); heating is still a placeholder; music is Spotify on the Pi's player ---- */
+/* ---- Data: lights come from the local Puca backend (server/puca.py); heating state is in server/heating.py; music is Spotify on the Pi's player ---- */
 const state = {
   view: 'lights',
   rooms: [], lightsError: null, holdUntil: 0,
-  heating: {
-    target: 21, indoor: 19.4, mode: 'schedule', boostUntil: 0,
-    schedule: [ { from: '06:30', to: '08:30', temp: 21 }, { from: '17:00', to: '22:30', temp: 21 } ],
-    otherTemp: 16
-  }
+  heating: { mode: 'off', on: false, boost_left: 0, schedule: [], relay_online: false, error: false }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -307,14 +299,10 @@ function renderSub() {
   if (state.view === 'lights') t = state.lightsError ? 'Can\'t reach the lights' : (state.rooms.length ? state.rooms.filter((r) => r.on).length + ' of ' + state.rooms.length + ' on' : 'Loading lights…');
   if (state.view === 'heating') {
     const h = state.heating;
-    if (h.mode === 'off') t = 'Heating off';
-    else if (h.mode === 'boost') t = 'Boosting · ' + Math.max(0, Math.ceil((h.boostUntil - Date.now()) / 60000)) + ' min left';
-    else {
-      const n = new Date(), now = n.getHours() * 60 + n.getMinutes();
-      const cur = h.schedule.find((s) => now >= mins(s.from) && now < mins(s.to));
-      const nxt = h.schedule.find((s) => mins(s.from) > now);
-      t = cur ? 'On schedule until ' + cur.to : (nxt ? 'Next on at ' + nxt.from : 'Schedule done for today');
-    }
+    if (h.error) t = 'Can\'t reach the heating';
+    else if (h.mode === 'off') t = 'Heating off';
+    else if (h.mode === 'boost') t = 'Boosting · ' + Math.ceil(h.boost_left / 60) + ' min left';
+    else t = h.on ? 'On, on schedule' : 'Off until the next slot';
   }
   if (state.view === 'music') t = sp.st && sp.st.authorized ? (sp.st.here ? (sp.st.playing ? 'Playing on Puca' : 'Paused on Puca') : (sp.st.device ? 'Spotify is on ' + sp.st.device : 'Spotify · Puca')) : 'Spotify';
   $('sub').textContent = t;
@@ -472,9 +460,9 @@ setInterval(() => { if (state.view === 'lights') pollLights(); }, 5000);
 /* ---- Heating ---- */
 function renderHeat() {
   const h = state.heating;
-  $('temp').textContent = h.target.toFixed(1) + '°';
-  $('indoor').textContent = h.indoor.toFixed(1) + '°';
-  $('heat').classList.toggle('off', h.mode === 'off');
+  $('temp').textContent = h.on ? 'On' : 'Off';
+  $('relayNote').textContent = h.relay_online ? 'Relay connected' : 'Relay offline';
+  $('heat').classList.toggle('off', !h.on);
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === h.mode));
   const bar = $('bar');
   bar.querySelectorAll('.slot').forEach((s) => s.remove());
@@ -488,22 +476,26 @@ function renderHeat() {
   const n = new Date();
   $('nowmark').style.left = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100) + '%';
   $('sched').innerHTML = '';
-  h.schedule.concat([{ label: 'Other times', temp: h.otherTemp }]).forEach((s) => {
+  h.schedule.forEach((s) => {
     const row = document.createElement('div');
     row.innerHTML = '<span></span><b></b>';
-    row.firstChild.textContent = s.label || (s.from + ' – ' + s.to);
-    row.lastChild.textContent = s.temp + '°';
+    row.firstChild.textContent = s.from + ' – ' + s.to;
+    row.lastChild.textContent = 'On';
     $('sched').appendChild(row);
   });
   renderSub();
 }
-$('up').addEventListener('click', () => { state.heating.target = Math.min(28, state.heating.target + 0.5); renderHeat(); });
-$('down').addEventListener('click', () => { state.heating.target = Math.max(10, state.heating.target - 0.5); renderHeat(); });
-document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
-  state.heating.mode = b.dataset.mode;
-  if (b.dataset.mode === 'boost') state.heating.boostUntil = Date.now() + 3600000;
+async function heatReq(mode) {
+  try {
+    const res = await fetch(API + '/api/heating', mode ? { method: 'POST', body: JSON.stringify({ mode }) } : {});
+    if (!res.ok) throw new Error(res.status);
+    Object.assign(state.heating, await res.json(), { error: false });
+  } catch (e) { state.heating.error = true; }
   renderHeat();
-}));
+}
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => heatReq(b.dataset.mode)));
+heatReq();
+setInterval(() => { if (state.view === 'heating') heatReq(); }, 5000);
 
 /* ---- Music: Spotify on the Pi's player (backend: server/spotify.py) ---- */
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
@@ -730,7 +722,6 @@ setInterval(() => { if (state.view === 'music') renderProgress(); }, 1000);
 function tick() {
   const n = new Date();
   $('clock').textContent = String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
-  if (state.heating.mode === 'boost' && Date.now() > state.heating.boostUntil) { state.heating.mode = 'schedule'; renderHeat(); }
   if (n.getSeconds() === 0) { renderSub(); $('nowmark').style.left = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100) + '%'; }
 }
 /* ---- Screensaver: kiosk only (page opened as 127.0.0.1/localhost), or ?saver=<minutes> ---- */
