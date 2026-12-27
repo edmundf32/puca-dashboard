@@ -24,6 +24,7 @@ PORT = int(os.environ.get("PUCA_PORT", "8321"))
 BIND = os.environ.get("PUCA_BIND", "0.0.0.0")  # whole home network; 127.0.0.1 for Pi only
 COAP = os.environ.get("PUCA_COAP", "coap-client-gnutls")
 AUDIO_CARD = os.environ.get("PUCA_AUDIO_CARD", "R51PM")  # ALSA card id of the Klipsch R-51PM
+CACHE = os.path.expanduser("~/.config/puca/lights.json")  # last good reading
 POLL = 15          # seconds between full light refreshes
 GROUP_POLL = 300   # seconds between group (room) list refreshes
 
@@ -75,6 +76,28 @@ class Store:
         self.groups_at = 0
         self.lock = threading.Lock()
 
+    def load(self):
+        """Show the last saved reading until the first refresh finishes."""
+        try:
+            with open(CACHE) as f:
+                d = json.load(f)
+            lights = {int(k): v for k, v in d["lights"].items()}
+            groups = {int(k): v for k, v in d["groups"].items()}
+            self.lights, self.groups, self.all_group = lights, groups, d["all_group"]
+        except (OSError, ValueError, KeyError):
+            pass  # no cache yet, or unreadable: start empty
+
+    def save(self):
+        with self.lock:
+            data = {"lights": self.lights, "groups": self.groups, "all_group": self.all_group}
+            text = json.dumps(data)
+        try:
+            with open(CACHE + ".tmp", "w") as f:
+                f.write(text)
+            os.replace(CACHE + ".tmp", CACHE)
+        except OSError as e:
+            print("could not save light cache:", e)
+
     def refresh(self):
         ids = coap("get", "15001")
         lights = {}
@@ -107,6 +130,7 @@ class Store:
         with self.lock:
             self.lights, self.groups, self.all_group = lights, groups, all_group
             self.updated, self.error = time.time(), None
+        self.save()
 
     def snapshot(self):
         with self.lock:
@@ -151,6 +175,7 @@ def room(kind, ident, name, members):
 
 
 store = Store()
+store.load()
 heating = Heating()
 
 
