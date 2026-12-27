@@ -169,12 +169,15 @@ void loop() {
     joinWifi();
   }
 
+  static bool reported = false;
   if (WiFi.status() == WL_CONNECTED) {
     if (puca == IPAddress()) puca = MDNS.queryHost("puca");
     if (puca != IPAddress()) {
       HTTPClient http;
       http.setTimeout(3000);
-      http.begin("http://" + puca.toString() + "/api/heating/relay");
+      // tell Puca what the relay is set to now, and ask what it should be
+      reported = heatOn;
+      http.begin("http://" + puca.toString() + "/api/heating/relay?actual=" + String(heatOn ? 1 : 0));
       if (http.GET() == 200) {
         String body = http.getString();
         lastOk = millis();
@@ -192,5 +195,6 @@ void loop() {
   }
   if (millis() - lastOk > FAILSAFE_MS) relay(false);
   show();
-  delay(5000);
+  // just switched: report back straight away instead of waiting
+  delay(heatOn != reported ? 200 : 5000);
 }

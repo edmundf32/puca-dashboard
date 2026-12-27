@@ -483,7 +483,10 @@ setInterval(() => { if (state.view === 'lights') pollLights(); }, 5000);
 function renderHeat() {
   const h = state.heating;
   $('temp').textContent = h.on ? 'On' : 'Off';
-  $('relayNote').textContent = h.relay_online ? 'Relay connected' : 'Relay offline';
+  $('relayNote').textContent = !h.relay_online ? 'Relay offline'
+    : h.confirmed == null ? 'Relay connected'
+    : h.confirmed !== h.on ? 'Waiting for relay to switch ' + (h.on ? 'on' : 'off')
+    : 'Relay confirmed ' + (h.on ? 'on' : 'off');
   $('heat').classList.toggle('off', !h.on);
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === h.mode));
   const bar = $('bar');
