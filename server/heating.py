@@ -28,6 +28,7 @@ def clean(slots):
 class Heating:
     def __init__(self, path=FILE):
         self.path, self.lock, self.seen = path, threading.Lock(), 0
+        self.actual = None  # what the ESP32 last said its relay is set to
         self.mode, self.boost_until = "off", 0  # off until someone chooses otherwise
         self.schedule = SCHEDULE
         try:
@@ -68,15 +69,18 @@ class Heating:
             json.dump({"mode": self.mode, "boost_until": self.boost_until,
                        "schedule": self.schedule}, f)
 
-    def relay(self):
+    def relay(self, actual=None):
         with self.lock:
             self.seen = time.time()
+            self.actual = actual
             on = self._on()  # also expires a finished boost
             return {"on": on, "mode": self.mode}
 
     def state(self):
         with self.lock:
             on = self._on()
+            online = time.time() - self.seen < 30
             return {"mode": self.mode, "on": on, "schedule": self.schedule,
+                    "confirmed": self.actual if online else None,
                     "boost_left": max(0, int(self.boost_until - time.time())),
-                    "relay_online": time.time() - self.seen < 30}
+                    "relay_online": online}

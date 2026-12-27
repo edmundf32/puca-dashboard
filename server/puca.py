@@ -328,7 +328,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/heating":
             return self.send(200, heating.state())
         if path == "/api/heating/relay":
-            return self.send(200, heating.relay())
+            said = urllib.parse.parse_qs(query).get("actual", [""])[0]
+            return self.send(200, heating.relay({"1": True, "0": False}.get(said)))
         try:
             if path == "/spotify/login":
                 if not spotify.client_id:

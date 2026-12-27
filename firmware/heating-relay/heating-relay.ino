@@ -12,9 +12,9 @@ const unsigned long FAILSAFE_MS = 120000;  // no answer from Puca for 2 min = of
 IPAddress puca;
 // 96x64 colour OLED (SSD1331), driven directly: no display libraries
 const int SCL_PIN = 4, SDA_PIN = 6, RES_PIN = 7, DC_PIN = 3, CS_PIN = 8;
-String shown;
 struct Colour { uint8_t r, g, b; };
-const Colour WHITE = {63, 63, 63}, ORANGE = {63, 28, 0}, GREY = {24, 24, 24};
+const Colour WHITE = {63, 63, 63}, ORANGE = {63, 28, 0}, GREY = {24, 24, 24},
+             BLACK = {0, 0, 0};
 bool heatOn = false;
 String mode = "-";
 unsigned long lastOk = 0;
@@ -29,9 +29,9 @@ void sendByte(uint8_t b) {
   for (int i = 7; i >= 0; i--) {
     digitalWrite(SCL_PIN, LOW);
     digitalWrite(SDA_PIN, (b >> i) & 1);
-    delayMicroseconds(1);
+    delayMicroseconds(4);
     digitalWrite(SCL_PIN, HIGH);
-    delayMicroseconds(1);
+    delayMicroseconds(4);
   }
 }
 
@@ -56,7 +56,7 @@ void box(int x, int y, int w, int h, Colour c) {
 void clearScreen() {
   const uint8_t cmd[] = {0x25, 0, 0, 95, 63};
   for (uint8_t v : cmd) command(v);
-  delay(5);
+  delay(10);
 }
 
 // 5x7 letters, only the ones this screen uses
@@ -89,34 +89,57 @@ void screenBegin() {
   for (int p : pins) pinMode(p, OUTPUT);
   digitalWrite(CS_PIN, HIGH);
   digitalWrite(RES_PIN, HIGH);
-  delay(100);
+  delay(20);
   digitalWrite(RES_PIN, LOW);
-  delay(100);
+  delay(20);
   digitalWrite(RES_PIN, HIGH);
-  delay(100);
+  delay(20);
   const uint8_t init[] = {
     0xAE, 0xA0, 0x72, 0xA1, 0x00, 0xA2, 0x00, 0xA4, 0xA8, 0x3F,
     0xAD, 0x8E, 0xB0, 0x0B, 0xB1, 0x31, 0xB3, 0xF0, 0x8A, 0x64,
     0x8B, 0x78, 0x8C, 0x64, 0xBB, 0x3A, 0xBE, 0x3E, 0x87, 0x06,
-    0x81, 0x91, 0x82, 0x50, 0x83, 0x7D, 0xAF};
+    0x81, 0x91, 0x82, 0x50, 0x83, 0x7D};
   for (uint8_t v : init) command(v);
   clearScreen();
+  command(0xAF);  // screen on only once it is blank
+}
+
+// wipe one line and write it again, leaving the rest of the screen alone
+void line(int y, int size, const char *s, Colour c) {
+  box(0, y, 96, 7 * size, BLACK);
+  text(0, y, s, size, c);
 }
 
 void show() {
   const char *link = WiFi.status() != WL_CONNECTED ? "NO WI-FI"
                      : (lastOk && millis() - lastOk < 15000) ? "PUCA OK"
                      : "NO PUCA";
-  String now = String(heatOn) + mode + link;
-  if (now == shown) return;  // redraw only on change, so no flicker
-  shown = now;
-  clearScreen();
   String m = mode;
   m.toUpperCase();
-  text(0, 0, "HEATING", 1, WHITE);
-  text(0, 13, heatOn ? "ON" : "OFF", 4, heatOn ? ORANGE : GREY);
-  text(0, 45, m.c_str(), 1, WHITE);
-  text(0, 56, link, 1, WHITE);
+  static bool drawnOn = false;
+  static String drawnMode, drawnLink;
+  static unsigned long fullAt = 0;
+
+  // full reset at start, when the relay switches, and every 10 min to clear glitches
+  bool full = fullAt == 0 || heatOn != drawnOn || millis() - fullAt >= 600000;
+  if (full) {
+    delay(300);  // let the relay settle before talking to the screen
+    screenBegin();
+    fullAt = millis();
+    text(0, 0, "HEATING", 1, WHITE);
+    text(0, 13, heatOn ? "ON" : "OFF", 4, heatOn ? ORANGE : GREY);
+  }
+  if (full || m != drawnMode) line(45, 1, m.c_str(), WHITE);
+  if (full || drawnLink != link) line(56, 1, link, WHITE);
+  drawnOn = heatOn;
+  drawnMode = m;
+  drawnLink = link;
+}
+
+void joinWifi() {
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // known workaround for Super Mini connection trouble
+  WiFi.setSleep(false);                // keep the radio awake
 }
 
 void setup() {
@@ -128,17 +151,33 @@ void setup() {
   show();
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  // two access points share the name: join the stronger one
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  joinWifi();
   MDNS.begin("puca-heating");
 }
 
 void loop() {
+  // still not connected after 30 s: start the connection again from scratch
+  static unsigned long seenAt = 0;
+  if (WiFi.status() == WL_CONNECTED) {
+    seenAt = millis();
+  } else if (millis() - seenAt > 30000) {
+    seenAt = millis();
+    WiFi.disconnect();
+    joinWifi();
+  }
+
+  static bool reported = false;
   if (WiFi.status() == WL_CONNECTED) {
     if (puca == IPAddress()) puca = MDNS.queryHost("puca");
     if (puca != IPAddress()) {
       HTTPClient http;
       http.setTimeout(3000);
-      http.begin("http://" + puca.toString() + "/api/heating/relay");
+      // tell Puca what the relay is set to now, and ask what it should be
+      reported = heatOn;
+      http.begin("http://" + puca.toString() + "/api/heating/relay?actual=" + String(heatOn ? 1 : 0));
       if (http.GET() == 200) {
         String body = http.getString();
         lastOk = millis();
@@ -156,5 +195,6 @@ void loop() {
   }
   if (millis() - lastOk > FAILSAFE_MS) relay(false);
   show();
-  delay(5000);
+  // just switched: report back straight away instead of waiting
+  delay(heatOn != reported ? 200 : 5000);
 }
