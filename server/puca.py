@@ -188,6 +188,29 @@ def poller():
         time.sleep(POLL)
 
 
+def watch_player(every=60, misses_allowed=3, cooldown=600):
+    """Restart Soloist if Spotify stops listing it. It can stay "running" while
+    signed out, which systemd cannot see."""
+    misses, restarted = 0, 0
+    while True:
+        time.sleep(every)
+        if not (spotify.client_id and spotify.authorized):
+            continue
+        try:
+            missing = spotify.device() is None
+        except Exception:
+            continue  # no internet or Spotify trouble: restarting would not help
+        misses = misses + 1 if missing else 0
+        if misses >= misses_allowed and time.time() - restarted >= cooldown:
+            print("Spotify player missing: restarting soloist", flush=True)
+            try:
+                subprocess.run(["systemctl", "--user", "--no-block", "restart", "soloist"], timeout=30,
+                               env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+            except Exception as e:
+                print("could not restart soloist:", e, flush=True)
+            misses, restarted = 0, time.time()
+
+
 speaker_lock = threading.Lock()
 
 
@@ -400,6 +423,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=poller, daemon=True).start()
+    threading.Thread(target=watch_player, daemon=True).start()
     if CALLBACK_PORT != PORT:  # Spotify sign-in lands here (127.0.0.1 only)
         cb = ThreadingHTTPServer(("127.0.0.1", CALLBACK_PORT), Handler)
         threading.Thread(target=cb.serve_forever, daemon=True).start()
