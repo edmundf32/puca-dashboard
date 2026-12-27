@@ -22,6 +22,18 @@ for d in /sys/bus/usb/devices/*; do
   done
 done
 
+# Soloist gives up if it starts before the network is ready: it stays "running"
+# but never logs in. Make it wait until Spotify answers.
+UNITDIR="$HOME/.config/systemd/user"
+if [ -f "$UNITDIR/soloist.service" ]; then
+  mkdir -p "$UNITDIR/soloist.service.d"
+  cat > "$UNITDIR/soloist.service.d/wait-network.conf" <<'CONF'
+[Service]
+ExecStartPre=/bin/sh -c 'until curl -s -m 5 -o /dev/null https://accounts.spotify.com; do sleep 3; done'
+CONF
+  XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user daemon-reload
+fi
+
 if systemctl list-unit-files puca-lights.service >/dev/null 2>&1; then
   sudo systemctl restart puca-lights
 fi
