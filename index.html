@@ -347,7 +347,7 @@ function roomState(r) {
 function applyLights(data) {
   if (!data || !data.rooms) return;
   state.rooms = data.rooms;
-  state.lightsError = data.rooms.length ? null : data.error;
+  state.lightsError = data.error;
   renderRooms();
 }
 let lightsSeq = 0;
