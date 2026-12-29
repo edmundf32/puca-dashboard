@@ -188,6 +188,11 @@ def poller():
         time.sleep(POLL)
 
 
+def restart_player():
+    subprocess.run(["systemctl", "--user", "--no-block", "restart", "soloist"], timeout=30, check=True,
+                   env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+
+
 def watch_player(every=60, misses_allowed=3, cooldown=600):
     """Restart Soloist if Spotify stops listing it. It can stay "running" while
     signed out, which systemd cannot see."""
@@ -204,8 +209,7 @@ def watch_player(every=60, misses_allowed=3, cooldown=600):
         if misses >= misses_allowed and time.time() - restarted >= cooldown:
             print("Spotify player missing: restarting soloist", flush=True)
             try:
-                subprocess.run(["systemctl", "--user", "--no-block", "restart", "soloist"], timeout=30,
-                               env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+                restart_player()
             except Exception as e:
                 print("could not restart soloist:", e, flush=True)
             misses, restarted = 0, time.time()
@@ -400,6 +404,9 @@ class Handler(BaseHTTPRequestHandler):
                 level = body.get("level")
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
+            elif self.path == "/api/spotify/restart":
+                restart_player()
+                return self.send(200, {"ok": True})
             elif self.path.startswith("/api/spotify/"):
                 spotify.command(self.path.rsplit("/", 1)[1], body)
                 return self.send(200, spotify.state())

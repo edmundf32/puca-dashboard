@@ -271,7 +271,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
             <button class="round" id="next" aria-label="Next track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
           </div>
           <label class="volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span class="sr">Volume</span><input type="range" id="volume" min="0" max="100" value="50"></label>
-          <div class="mfoot"><button class="pill" id="spkTest">Test speakers</button><span id="mMsg" role="status"></span></div>
+          <div class="mfoot"><button class="pill" id="spkTest">Test speakers</button><button class="pill" id="plRestart">Restart player</button><span id="mMsg" role="status"></span></div>
         </div>
         <div class="browse">
           <div class="tabs" role="group" aria-label="Show">
@@ -770,6 +770,21 @@ $('prev').addEventListener('click', () => spCmd('prev'));
 $('next').addEventListener('click', () => spCmd('next'));
 $('volume').addEventListener('input', () => { sp.volHold = Date.now() + 3000; });
 $('volume').addEventListener('change', (e) => { sp.volHold = Date.now() + 3000; spCmd('volume', { value: Number(e.target.value) }); });
+/* Restart Soloist, the player service on the Pi */
+$('plRestart').addEventListener('click', async () => {
+  const b = $('plRestart');
+  if (b.disabled) return;
+  b.disabled = true;
+  mMsg('Restarting player…');
+  let msg = 'Restart sent. Give it about 20 seconds.';
+  try {
+    const res = await fetch(API + '/api/spotify/restart', { method: 'POST', body: '{}' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) msg = 'Restart failed: ' + (data.error || 'HTTP ' + res.status);
+  } catch (e) { msg = 'Restart failed: ' + e.message; }
+  mMsg(msg);
+  setTimeout(() => { b.disabled = false; }, 20000);
+});
 /* Speaker test (the Klipsch must be free: pause Spotify first) */
 $('spkTest').addEventListener('click', async () => {
   const b = $('spkTest');
