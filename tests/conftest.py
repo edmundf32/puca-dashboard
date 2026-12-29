@@ -6,6 +6,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = tempfile.mkdtemp(prefix="puca-test-")
 # set before server modules are imported: they read these at import time
+# Playwright keeps its browsers under the real home folder: note where before moving HOME
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.expanduser("~/.cache/ms-playwright"))
 os.environ["HOME"] = HOME
 os.environ["PUCA_ENV"] = os.path.join(HOME, "env")
 os.environ.pop("PUCA_SPOTIFY_TOKEN", None)
