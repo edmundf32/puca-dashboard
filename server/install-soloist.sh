@@ -2,19 +2,8 @@
 # Replace Raspotify (librespot, blocked by Spotify's "audio key error") with
 # Spotify Soloist, Spotify's official headless player, as the "Puca" device.
 # Soloist needs PipeWire/PulseAudio on Linux, so this installs PipeWire too.
-#   sh ~/kiosk/server/install-soloist.sh        (asks for the Soloist API key)
+#   sh ~/kiosk/server/install-soloist.sh        (asks for the Soloist API key if needed)
 set -e
-KEYFILE=~/.config/puca/soloist.env
-
-# 1) API key (kept out of the repo and shell history, mode 600)
-if [ ! -s "$KEYFILE" ]; then
-  printf 'Paste your Soloist API key (input hidden), then Enter: '
-  stty -echo; read -r KEY; stty echo; echo
-  [ -n "$KEY" ] || { echo "No key given"; exit 1; }
-  mkdir -p ~/.config/puca
-  umask 077; printf 'SOLOIST_API_KEY=%s\n' "$KEY" > "$KEYFILE"; umask 022
-fi
-
 # 2) Remove Raspotify
 if dpkg -s raspotify >/dev/null 2>&1; then
   sudo systemctl disable --now raspotify || true
@@ -49,8 +38,7 @@ After=pipewire.service pipewire-pulse.service wireplumber.service
 Wants=pipewire-pulse.service wireplumber.service
 
 [Service]
-EnvironmentFile=%h/.config/puca/soloist.env
-ExecStart=/usr/local/bin/soloist --device-name Puca --api-key ${SOLOIST_API_KEY}
+ExecStart=/usr/local/bin/soloist --device-name Puca
 Restart=on-failure
 RestartSec=5
 # exit code 10 = build expired: run install-soloist.sh again to update
@@ -61,7 +49,13 @@ WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
 systemctl --user enable soloist
+# 7) API key: asked for only if Soloist does not start with a stored one
 systemctl --user restart soloist
 sleep 4
+if ! systemctl --user is-active --quiet soloist; then
+  soloist setup-api-key
+  systemctl --user restart soloist
+  sleep 4
+fi
 echo "soloist: $(systemctl --user is-active soloist)"
-journalctl --user -u soloist -n 10 --no-pager
+sudo journalctl -t soloist -n 10 --no-pager
