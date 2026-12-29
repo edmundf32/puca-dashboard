@@ -8,6 +8,8 @@ gateway's DTLS handshake. Secrets come from ~/.config/puca/.env:
 import html
 import json
 import os
+import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -188,9 +190,63 @@ def poller():
         time.sleep(POLL)
 
 
-def restart_player():
-    subprocess.run(["systemctl", "--user", "--no-block", "restart", "soloist"], timeout=30, check=True,
+SESSION = os.path.expanduser("~/.local/share/soloist")    # Soloist keeps its Spotify login here
+MINE = os.path.expanduser("~/.config/puca/soloist-login")  # copy taken while signed in as us
+player_lock = threading.Lock()
+
+
+def soloist(*args):
+    subprocess.run(["systemctl", "--user", *args, "soloist"], timeout=60, check=True,
                    env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+
+
+def copy_session(src, dst):
+    def skip(folder, names):  # sockets and pipes cannot be copied; crash dumps are not needed
+        out = []
+        for n in names:
+            mode = os.lstat(os.path.join(folder, n)).st_mode
+            if n.startswith("crash") or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                out.append(n)
+        return out
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, ignore=skip)
+    os.chmod(dst, 0o700)
+
+
+def save_login():
+    """Call only while Spotify lists Puca on our account, i.e. it is signed in as us."""
+    try:
+        if time.time() - os.path.getmtime(MINE + ".saved") < 86400 and os.path.isdir(MINE):
+            return
+    except OSError:
+        pass
+    with player_lock:
+        copy_session(SESSION, MINE + ".new")
+        if spotify.device() is None:
+            return  # someone took it while we were copying
+        shutil.rmtree(MINE, ignore_errors=True)
+        os.rename(MINE + ".new", MINE)
+        open(MINE + ".saved", "w").close()
+        print("saved the player's Spotify login", flush=True)
+
+
+def take_back_player():
+    """Restart Soloist with our saved login. Returns False if none is saved yet."""
+    with player_lock:
+        if not os.path.isdir(MINE):
+            soloist("--no-block", "restart")
+            return False
+        soloist("stop")
+        try:
+            copy_session(MINE, SESSION)
+        finally:
+            soloist("--no-block", "start")
+        return True
+
+
+def restart_player():
+    with player_lock:
+        soloist("--no-block", "restart")
 
 
 def watch_player(every=60, misses_allowed=3, cooldown=600):
@@ -206,6 +262,11 @@ def watch_player(every=60, misses_allowed=3, cooldown=600):
         except Exception:
             continue  # no internet or Spotify trouble: restarting would not help
         misses = misses + 1 if missing else 0
+        if not missing:
+            try:
+                save_login()
+            except Exception as e:
+                print("could not save the player login:", e, flush=True)
         if misses >= misses_allowed and time.time() - restarted >= cooldown:
             print("Spotify player missing: restarting soloist", flush=True)
             try:
@@ -405,8 +466,7 @@ class Handler(BaseHTTPRequestHandler):
                 set_light(kind, ident, None if on is None else bool(on),
                           None if level is None else int(level), body.get("hex"))
             elif self.path == "/api/spotify/restart":
-                restart_player()
-                return self.send(200, {"ok": True})
+                return self.send(200, {"ok": True, "restored": take_back_player()})
             elif self.path.startswith("/api/spotify/"):
                 spotify.command(self.path.rsplit("/", 1)[1], body)
                 return self.send(200, spotify.state())
