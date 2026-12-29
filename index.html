@@ -776,7 +776,7 @@ $('plRestart').addEventListener('click', async () => {
   if (b.disabled) return;
   b.disabled = true;
   mMsg('Restarting player…');
-  let msg = 'Restart sent. Give it about 20 seconds.';
+  let msg = 'Restarting…';
   try {
     const res = await fetch(API + '/api/spotify/restart', { method: 'POST', body: '{}' });
     const data = await res.json().catch(() => ({}));

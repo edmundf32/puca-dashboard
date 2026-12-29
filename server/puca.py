@@ -193,6 +193,11 @@ def restart_player():
                    env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
 
 
+def restart_player():
+    subprocess.run(["systemctl", "--user", "--no-block", "restart", "soloist"], timeout=30, check=True,
+                   env=dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid()))
+
+
 def watch_player(every=60, misses_allowed=3, cooldown=600):
     """Restart Soloist if Spotify stops listing it. It can stay "running" while
     signed out, which systemd cannot see."""
