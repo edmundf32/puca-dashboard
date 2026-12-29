@@ -781,6 +781,7 @@ $('plRestart').addEventListener('click', async () => {
     const res = await fetch(API + '/api/spotify/restart', { method: 'POST', body: '{}' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) msg = 'Restart failed: ' + (data.error || 'HTTP ' + res.status);
+    else if (data.restored === false) msg = 'No saved login: pick Puca on your phone';
   } catch (e) { msg = 'Restart failed: ' + e.message; }
   mMsg(msg);
   setTimeout(() => { b.disabled = false; }, 20000);
