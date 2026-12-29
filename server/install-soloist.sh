@@ -53,6 +53,7 @@ systemctl --user enable soloist
 systemctl --user restart soloist
 sleep 4
 if ! systemctl --user is-active --quiet soloist; then
+  systemctl --user stop soloist
   soloist setup-api-key
   systemctl --user restart soloist
   sleep 4

@@ -6,7 +6,11 @@ set -e
 UNIT=~/.config/systemd/user/soloist.service
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 
+# the running player locks its data folder, so stop it first; start it again if this fails
+systemctl --user stop soloist
+trap 'systemctl --user start soloist' EXIT
 soloist setup-api-key    # prompts for the key; nothing below runs if this fails
+trap - EXIT
 
 sed -i -e '/^EnvironmentFile=.*soloist\.env/d' -e 's/ --api-key [^ ]*//' "$UNIT"
 rm -f ~/.config/puca/soloist.env
