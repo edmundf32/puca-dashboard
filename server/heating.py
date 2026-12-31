@@ -25,10 +25,20 @@ def clean(slots):
     return sorted(out, key=lambda s: s["from"])
 
 
+def reading(value, low, high):
+    """A sensor value from the ESP32, or None if missing or nonsense."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if low <= number <= high else None
+
+
 class Heating:
     def __init__(self, path=FILE):
         self.path, self.lock, self.seen = path, threading.Lock(), 0
         self.actual = None  # what the ESP32 last said its relay is set to
+        self.temp = self.humidity = None  # last sensor reading from the ESP32
         self.mode, self.boost_until = "off", 0  # off until someone chooses otherwise
         self.schedule = SCHEDULE
         try:
@@ -69,10 +79,12 @@ class Heating:
             json.dump({"mode": self.mode, "boost_until": self.boost_until,
                        "schedule": self.schedule}, f)
 
-    def relay(self, actual=None):
+    def relay(self, actual=None, temp=None, humidity=None):
         with self.lock:
             self.seen = time.time()
             self.actual = actual
+            self.temp = reading(temp, -40, 80)  # DHT22 limits
+            self.humidity = reading(humidity, 0, 100)
             on = self._on()  # also expires a finished boost
             return {"on": on, "mode": self.mode}
 
@@ -82,5 +94,7 @@ class Heating:
             online = time.time() - self.seen < 30
             return {"mode": self.mode, "on": on, "schedule": self.schedule,
                     "confirmed": self.actual if online else None,
+                    "temp": self.temp if online else None,
+                    "humidity": self.humidity if online else None,
                     "boost_left": max(0, int(self.boost_until - time.time())),
                     "relay_online": online}

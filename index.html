@@ -230,6 +230,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
           <p class="label">Boiler</p>
           <span class="temp" id="temp">–</span>
           <p class="now" id="relayNote"></p>
+          <p class="now" id="air"></p>
         </div>
         <div class="side">
           <div class="modes" role="group" aria-label="Mode">
@@ -487,6 +488,8 @@ function renderHeat() {
     : h.confirmed == null ? 'Relay connected'
     : h.confirmed !== h.on ? 'Waiting for relay to switch ' + (h.on ? 'on' : 'off')
     : 'Relay confirmed ' + (h.on ? 'on' : 'off');
+  $('air').textContent = h.temp == null || h.humidity == null ? 'No sensor reading'
+    : h.temp.toFixed(1) + ' °C · ' + Math.round(h.humidity) + '% humidity';
   $('heat').classList.toggle('off', !h.on);
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === h.mode));
   const bar = $('bar');
