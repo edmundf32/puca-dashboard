@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
+#include <DHT.h>  // Library Manager: "DHT sensor library" by Adafruit
 #include "secrets.h"  // WIFI_SSID, WIFI_PASS (copy secrets.example.h)
 
 const int RELAY_PIN = 5;
@@ -10,6 +11,8 @@ const int RELAY_OFF = !RELAY_ON;
 const unsigned long FAILSAFE_MS = 120000;  // no answer from Puca for 2 min = off
 
 IPAddress puca;
+DHT dht(10, DHT22);  // temperature/humidity sensor, data on GPIO 10
+float temp = NAN, humidity = NAN;  // NAN = no reading
 // 96x64 colour OLED (SSD1331), driven directly: no display libraries
 const int SCL_PIN = 4, SDA_PIN = 6, RES_PIN = 7, DC_PIN = 3, CS_PIN = 8;
 struct Colour { uint8_t r, g, b; };
@@ -60,7 +63,7 @@ void clearScreen() {
 }
 
 // 5x7 letters, only the ones this screen uses
-const char LETTERS[] = "ABCDEFGHIKLNOPSTUW-";
+const char LETTERS[] = "ABCDEFGHIKLNOPRSTUW-0123456789.%";
 const uint8_t FONT[][5] = {
   {0x7E,0x11,0x11,0x11,0x7E}, {0x7F,0x49,0x49,0x49,0x36},
   {0x3E,0x41,0x41,0x41,0x22}, {0x7F,0x41,0x41,0x22,0x1C},
@@ -69,9 +72,15 @@ const uint8_t FONT[][5] = {
   {0x00,0x41,0x7F,0x41,0x00}, {0x7F,0x08,0x14,0x22,0x41},
   {0x7F,0x40,0x40,0x40,0x40}, {0x7F,0x04,0x08,0x10,0x7F},
   {0x3E,0x41,0x41,0x41,0x3E}, {0x7F,0x09,0x09,0x09,0x06},
-  {0x46,0x49,0x49,0x49,0x31}, {0x01,0x01,0x7F,0x01,0x01},
+  {0x7F,0x09,0x19,0x29,0x46}, {0x46,0x49,0x49,0x49,0x31}, {0x01,0x01,0x7F,0x01,0x01},
   {0x3F,0x40,0x40,0x40,0x3F}, {0x3F,0x40,0x38,0x40,0x3F},
-  {0x08,0x08,0x08,0x08,0x08}};
+  {0x08,0x08,0x08,0x08,0x08},
+  {0x3E,0x51,0x49,0x45,0x3E}, {0x00,0x42,0x7F,0x40,0x00},
+  {0x42,0x61,0x51,0x49,0x46}, {0x21,0x41,0x45,0x4B,0x31},
+  {0x18,0x14,0x12,0x7F,0x10}, {0x27,0x45,0x45,0x45,0x39},
+  {0x3C,0x4A,0x49,0x49,0x30}, {0x01,0x71,0x09,0x05,0x03},
+  {0x36,0x49,0x49,0x49,0x36}, {0x06,0x49,0x49,0x29,0x1E},
+  {0x00,0x60,0x60,0x00,0x00}, {0x23,0x13,0x08,0x64,0x62}};
 
 void text(int x, int y, const char *s, int size, Colour c) {
   for (; *s; s++, x += 6 * size) {
@@ -117,7 +126,10 @@ void show() {
   String m = mode;
   m.toUpperCase();
   static bool drawnOn = false;
-  static String drawnMode, drawnLink;
+  static String drawnMode, drawnLink, drawnAir;
+  String air = isnan(temp) || isnan(humidity)
+                   ? String("NO SENSOR")
+                   : String(temp, 1) + "C  " + String(humidity, 0) + "%";
   static unsigned long fullAt = 0;
 
   // full reset at start, when the relay switches, and every 10 min to clear glitches
@@ -129,11 +141,16 @@ void show() {
     text(0, 0, "HEATING", 1, WHITE);
     text(0, 13, heatOn ? "ON" : "OFF", 4, heatOn ? ORANGE : GREY);
   }
-  if (full || m != drawnMode) line(45, 1, m.c_str(), WHITE);
+  if (full || m != drawnMode) {  // mode sits to the right of HEATING
+    box(48, 0, 48, 7, BLACK);
+    text(48, 0, m.c_str(), 1, WHITE);
+  }
+  if (full || air != drawnAir) line(45, 1, air.c_str(), WHITE);
   if (full || drawnLink != link) line(56, 1, link, WHITE);
   drawnOn = heatOn;
   drawnMode = m;
   drawnLink = link;
+  drawnAir = air;
 }
 
 void joinWifi() {
@@ -147,6 +164,7 @@ void setup() {
   digitalWrite(RELAY_PIN, RELAY_OFF);
   pinMode(RELAY_PIN, OUTPUT);
   relay(false);
+  dht.begin();
   screenBegin();
   show();
   WiFi.mode(WIFI_STA);
@@ -169,6 +187,9 @@ void loop() {
     joinWifi();
   }
 
+  temp = dht.readTemperature();
+  humidity = dht.readHumidity();
+
   static bool reported = false;
   if (WiFi.status() == WL_CONNECTED) {
     if (puca == IPAddress()) puca = MDNS.queryHost("puca");
@@ -177,7 +198,10 @@ void loop() {
       http.setTimeout(3000);
       // tell Puca what the relay is set to now, and ask what it should be
       reported = heatOn;
-      http.begin("http://" + puca.toString() + "/api/heating/relay?actual=" + String(heatOn ? 1 : 0));
+      String url = "http://" + puca.toString() + "/api/heating/relay?actual=" + String(heatOn ? 1 : 0);
+      if (!isnan(temp) && !isnan(humidity))
+        url += "&temp=" + String(temp, 1) + "&humidity=" + String(humidity, 1);
+      http.begin(url);
       if (http.GET() == 200) {
         String body = http.getString();
         lastOk = millis();

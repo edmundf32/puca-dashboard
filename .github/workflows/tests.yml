@@ -26,5 +26,6 @@ jobs:
           url=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index --additional-urls $url
           arduino-cli core install esp32:esp32 --additional-urls $url
+      - run: arduino-cli lib install "DHT sensor library"
       - run: cp firmware/heating-relay/secrets.example.h firmware/heating-relay/secrets.h
       - run: arduino-cli compile --fqbn esp32:esp32:esp32c3 firmware/heating-relay

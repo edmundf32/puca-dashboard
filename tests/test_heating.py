@@ -56,3 +56,16 @@ def test_relay_report_is_dropped_when_it_goes_quiet(heat, clock):
     assert heat.state()["confirmed"] is True
     clock["t"] += 31
     assert heat.state()["confirmed"] is None and not heat.state()["relay_online"]
+
+
+def test_sensor_reading_reaches_the_screen(heat, clock):
+    heat.relay(False, "21.5", "48.0")
+    assert (heat.state()["temp"], heat.state()["humidity"]) == (21.5, 48.0)
+    clock["t"] += 31
+    assert heat.state()["temp"] is None
+
+
+@pytest.mark.parametrize("bad", [None, "", "nan", "inf", "999"])
+def test_bad_sensor_values_are_dropped(heat, bad):
+    heat.relay(False, bad, bad)
+    assert heat.state()["temp"] is None and heat.state()["humidity"] is None
